@@ -16,7 +16,7 @@ from task_guard import is_message_recalled
 
 # Namespaces are deliberately disjoint. Never fall back to a different vendor's key.
 PROVIDERS = {
-    "deepseek": ("DEEPSEEK", "https://api.deepseek.com/v1", "deepseek-chat"),
+    "deepseek": ("DEEPSEEK", "https://api.deepseek.com/v1", "deepseek-flash"),
     "qwen": ("QWEN", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
     "openai": ("OPENAI", "https://api.openai.com/v1", ""),
     "ollama": ("OLLAMA", "http://127.0.0.1:11434/v1", ""),
@@ -26,6 +26,9 @@ LOCAL = {"127.0.0.1", "localhost", "::1"}
 
 
 def settings(name, cfg):
+    if name == "harness":
+        import harness_bridge
+        return harness_bridge.settings()
     name = "anthropic" if name == "claude" else name
     prefix, default_url, default_model = PROVIDERS[name]
     section = cfg.get(name + "_backend", {})
@@ -57,6 +60,9 @@ def settings(name, cfg):
 
 
 def complete(opts, messages, timeout):
+    if opts["name"] == "harness":
+        import harness_bridge
+        return harness_bridge.run(messages, opts, timeout)
     body = {"model": opts["model"], "messages": messages}
     headers = {}
     claude = opts["name"] == "anthropic"
@@ -159,6 +165,8 @@ def deliver(message_payload, route_key, *, channel="qq", source_ids=(), memory_q
     bot = cfg.get("bot_qq")
     dest = destination(route_key, cfg, channel)
     opts = settings(backend_hint or xc.backend(cfg, channel), cfg)
+    if opts["name"] == "harness" and (channel != "qq" or route_key != f"private_{cfg['owner_qq']}"):
+        raise ValueError("内置 Harness 只开放主人 QQ 私聊")
     # Do not copy a user's previous provider's history into a newly chosen service.
     key = json.dumps([channel, route_key, cfg.get("bot_qq"), opts["name"], opts["base"]])
     path = xc.DATA / "openai_sessions" / (hashlib.sha256(key.encode()).hexdigest() + ".json")
@@ -182,6 +190,7 @@ def deliver(message_payload, route_key, *, channel="qq", source_ids=(), memory_q
         cfg = xc.config(required=True)
         provider = xc.backend(cfg, channel)
         if (bot != cfg.get("bot_qq") or provider not in xc.API_BACKENDS
+                or (provider == "harness" and route_key != f"private_{cfg['owner_qq']}")
                 or opts != settings(provider, cfg) or dest != destination(route_key, cfg, channel)
                 or any(is_message_recalled(mid) for mid in source_ids)):
             return False, "cancelled"

@@ -2242,6 +2242,8 @@ async def handle_onebot_event(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest()
     bot_qq = cfg["bot_qq"]
     post_type = data.get("post_type")
+    if xc.backend(cfg) == "harness" and (gid or uid != cfg["owner_qq"]):
+        return web.json_response({})
     if post_type == "request":
         if cfg.get("enable_friend_requests") and cfg.get("mode") == "full":
             asyncio.create_task(async_handle_request(data))

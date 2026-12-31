@@ -37,6 +37,7 @@ if sys.platform == "win32":
 
 from brain_wakeup import load_brain_config
 from safety_guard import sanitize_public_text
+import checkpoint_guard
 from task_guard import clear_active_task, is_message_recalled
 
 # 强制本机回环直连，绝不经过系统代理 (7897)
@@ -163,6 +164,21 @@ def _safe_upload_file(abs_fp: str, display_name: str) -> tuple[str, str]:
     return abs_fp, safe_name
 
 
+def _images_ok(text, image_path):
+    paths = re.findall(r"\[图片:([^\]]*)\]", text or "")
+    if image_path is not None:
+        paths.append(image_path)
+    for path in dict.fromkeys(paths):
+        try:
+            ok, reason = checkpoint_guard.verify_image_artifact(str(path).strip())
+        except Exception as exc:
+            ok, reason = False, type(exc).__name__
+        if not ok:
+            print(f"图片已拦截：{reason}")
+            return False
+    return True
+
+
 def _send_single_qq_msg(onebot_api: str, chat_type: str, target_id: int, text: str, at_qq: int | str | None = None, reply_id: int | None = None, image_path: str | None = None, voice_path: str | None = None, video_path: str | None = None, *, can_send=None) -> bool | None:
     """None 表示因撤回而取消，False 表示传输失败。"""
     segments = []
@@ -185,16 +201,9 @@ def _send_single_qq_msg(onebot_api: str, chat_type: str, target_id: int, text: s
         segments.append({"type": "video", "data": {"file": _safe_file_uri(video_path)}})
         text = ""
 
-    # 图片段（外发前轻质检，防止破图/空文件误发）
-    if image_path and os.path.exists(image_path):
-        try:
-            import checkpoint_guard as _cg_img
-            _img_ok, _img_msg = _cg_img.verify_image_artifact(image_path, min_bytes=256)
-            if not _img_ok:
-                print(f"[成品自动质检拦截 · 图片] {os.path.basename(image_path)}: {_img_msg}")
-                return False
-        except Exception:
-            pass
+    if not _images_ok(text, image_path):
+        return False
+    if image_path:
         segments.append({"type": "image", "data": {"file": _safe_file_uri(image_path)}})
 
     # 解析文本中的 [图片:路径] 与 [表情:情绪/关键词] 语法
@@ -216,8 +225,9 @@ def _send_single_qq_msg(onebot_api: str, chat_type: str, target_id: int, text: s
         for i, part in enumerate(parts):
             if i % 2 == 1:
                 p_path = part.strip()
-                if os.path.exists(p_path):
-                    segments.append({"type": "image", "data": {"file": _safe_file_uri(p_path)}})
+                if not _images_ok("", p_path):
+                    return False
+                segments.append({"type": "image", "data": {"file": _safe_file_uri(p_path)}})
             else:
                 if part:
                     segments.append({"type": "text", "data": {"text": part}})
@@ -415,6 +425,11 @@ def send_qq(chat_type: str, target_id: int, text: str, at_qq: int | str | None =
         except Exception as e:
             print(f"[表情包选取异常] {e}")
 
+    # Check the entire message before the first fragment, including inline image paths.
+    if not _images_ok(text, image_path):
+        _finish_own_task()
+        return False
+
     # 唱歌翻唱模式（女声音源优先 + 剥离/转换质量门控；按主人指示默认直发高音质立体声文件包，绝不走QQ语音条24k压损）
     file_display_name: str | None = None
     if sing_audio:
@@ -584,7 +599,7 @@ def send_qq(chat_type: str, target_id: int, text: str, at_qq: int | str | None =
 
     if chat_type == "group":
         try:
-            speak_record_file = os.path.join(os.path.dirname(__file__), "data", "last_bot_speak.json")
+            speak_record_file = os.path.join(xc.DATA, "last_bot_speak.json")
             os.makedirs(os.path.dirname(speak_record_file), exist_ok=True)
             all_records = {}
             if os.path.exists(speak_record_file):

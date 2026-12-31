@@ -1,0 +1,10 @@
+# Text bridge for the pinned sdk-minimal runtime. Do not expose a shell or file tools to chat.
+- id: persistent-pwsh
+  disabled: true
+- id: persistent-bash
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: sandbox-policy
+  config:
+    mode: read-only

@@ -80,6 +80,7 @@ class TestLiveGateway(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(
             ("ONEBOT_", "BRAIN_", "XINGHUI_", "OLLAMA_", "SELF_MEMORY_", "PYTHONPATH"))}
         env.update(XINGHUI_BASE_DIR=str(self.home), PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+        self.env = env
         self.log = (self.home / "test.log").open("ab")
         self.addCleanup(self.log.close)
         self.p = subprocess.Popen([sys.executable, "-u", str(ROOT / "xinghui_qq_bot.py")],
@@ -191,9 +192,15 @@ class TestLiveGateway(unittest.TestCase):
 
     def test_full_mode(self):
         self.start("full")
-        self.post(30, "你好呀，今天有什么打算")
+        self.post(30, "我决定优先学习绘画")
         self.receive(self.http.calls, 15)
         self.assertEqual(self.receive(self.http.sent)[0]["user_id"], OWNER)
+        result = subprocess.run([sys.executable, str(ROOT / "diary_writer.py"), "consolidate"],
+            cwd=self.home, env=self.env, capture_output=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["local_distill"]["owner_extracted"], 1)
+        self.assertIn("优先学习绘画", summary["decisions"][0])
 
 
 if __name__ == "__main__":

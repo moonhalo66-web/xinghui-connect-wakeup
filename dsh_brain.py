@@ -13,7 +13,7 @@ from xinghui_io import save_json, state_lock
 def discovery():
     path = Path(os.getenv("DSH_BRIDGE_FILE") or Path.home() / ".dsh" / "bridge.json")
     if not path.is_file():
-        raise ValueError("未找到本机 DSH bridge.json，请安装并启动 Harness 桥接插件")
+        raise ValueError("未找到本机 DSH bridge.json，外部桥需自行安装，内置文字桥使用 switch_brain.py harness")
     info = json.loads(path.read_text(encoding="utf-8-sig"))
     url = urlparse(info.get("url", ""))
     if url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"} or not info.get("token"):

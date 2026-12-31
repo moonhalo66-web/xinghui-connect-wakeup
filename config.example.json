@@ -3,6 +3,7 @@
   "allowed_groups": [],
   "allowed_private": [],
   "enable_memory": false,
+  "enable_diary_sync": false,
   "enable_group_learning": false,
   "enable_proactive": false,
   "enable_friend_requests": false,

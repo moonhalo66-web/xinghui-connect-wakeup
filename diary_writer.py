@@ -21,8 +21,7 @@ import argparse
 import datetime
 import json
 import os
-import re
-import sqlite3
+from xinghui_io import save_json, state_lock
 import sys
 
 if sys.platform == "win32":
@@ -33,16 +32,10 @@ if sys.platform == "win32":
         pass
 
 BASE_DIR = str(xc.ROOT)
-if BASE_DIR not in sys.path:
-    sys.path.insert(0, BASE_DIR)
 
 DATA_DIR = os.path.join(BASE_DIR, "data")
 DIARY_DIR = os.path.join(DATA_DIR, "diary")
 DIARY_STATE_FILE = os.path.join(DATA_DIR, "diary_state.json")
-ARCHIVE_DB = os.path.join(DATA_DIR, "chat_archive.db")
-
-_DECISION_RE = re.compile(r"(记住|以后|规则|铁律|决定|改成|升级|修复|完成|约定|答应|别忘了|不要再|优先|默认)")
-_OPEN_LOOP_RE = re.compile(r"(待会|一会儿|明天|下次|还没|待办|计划|打算|回头|改天|先放着)")
 
 
 def _today_str(now: datetime.datetime | None = None) -> str:
@@ -50,144 +43,27 @@ def _today_str(now: datetime.datetime | None = None) -> str:
 
 
 def consolidate_daily_memories(date_str: str | None = None, run_local_llm: bool = True) -> dict:
-    """夜间“梦境蒸馏”：同步 L1 目录 + 提取今日高线索决策/未完钩子 + 释怀过期心事；run_local_llm=True 时跑 1 次记忆蒸馏（优先使用 active_brain.json 配置的 distill_model，离线自动回退本地 7B；带当日幂等锁，绝不卡守护进程也不重跑）。"""
-    day = date_str or _today_str()
-    result = {
-        "date": day,
-        "l1_synced": 0,
-        "msg_count": 0,
-        "decisions": [],
-        "open_loops": [],
-        "pruned_worries": 0,
-        "digest_path": "",
-    }
-
-    # 1. 同步 chat_archive 每日 L1 索引
-    try:
-        import chat_archive
-        synced = chat_archive.sync_daily_l1_index()
-        result["l1_synced"] = int(synced) if isinstance(synced, int) else 1
-    except Exception:
-        pass
-
-    # 2. 扫描当日 chat_archive.db 提取高信号决策与未完待办
-    if os.path.exists(ARCHIVE_DB):
+    """按天汇总本地归档。保留旧调用参数，外部记忆同步另需显式开启。"""
+    day = datetime.date.fromisoformat(date_str or _today_str()).isoformat()
+    path = os.path.join(DIARY_DIR, f"digest_{day}.json")
+    result = dict(date=day, msg_count=0, decisions=[], open_loops=[], digest_path=path,
+                  l1_synced=0, pruned_worries=0)
+    with state_lock(path, timeout=35):
         try:
-            dt0 = datetime.datetime.strptime(day, "%Y-%m-%d")
-            ts_start = dt0.timestamp()
-            ts_end = ts_start + 86400.0
-            conn = sqlite3.connect(f"file:{ARCHIVE_DB}?mode=ro", uri=True, timeout=5)
-            rows = conn.execute(
-                "SELECT id, route_key, sender_name, role, content, ts FROM messages "
-                "WHERE ts >= ? AND ts < ? ORDER BY id ASC",
-                (ts_start, ts_end),
-            ).fetchall()
-            conn.close()
-
-            result["msg_count"] = len(rows)
-            decisions: list[str] = []
-            open_loops: list[str] = []
-            priv_ids: list[int] = []
-            owner_route = f"private_{xc.config().get('owner_qq') or 0}"
-
-            for mid, rkey, sname, role, content, _ts in rows:
-                clean = re.sub(r"\s+", " ", (content or "").replace("|||", " / ")).strip()
-                if not clean or len(clean) < 5:
-                    continue
-                is_owner_priv = (rkey == owner_route)
-                if is_owner_priv:
-                    priv_ids.append(mid)
-                if is_owner_priv and _DECISION_RE.search(clean) and len(decisions) < 8:
-                    item = f"{sname}: {clean[:90]}"
-                    if item not in decisions:
-                        decisions.append(item)
-                if is_owner_priv and _OPEN_LOOP_RE.search(clean) and len(open_loops) < 6:
-                    item = f"{sname}: {clean[:90]}"
-                    if item not in open_loops:
-                        open_loops.append(item)
-
-            result["decisions"] = decisions
-            result["open_loops"] = open_loops
-
-            # 写入 L1 dream_digest 索引指针（仅当今日有实质内容）
-            if priv_ids and (decisions or open_loops):
-                try:
-                    import chat_archive
-                    summary_parts = []
-                    if decisions:
-                        summary_parts.append("决策/要点: " + " | ".join(decisions[:4]))
-                    if open_loops:
-                        summary_parts.append("未完钩子: " + " | ".join(open_loops[:3]))
-                    chat_archive.add_l1_index(
-                        route_key=owner_route,
-                        kind="dream_digest",
-                        title=f"夜间梦境蒸馏 · {day}",
-                        summary=" || ".join(summary_parts)[:900],
-                        start_msg_id=priv_ids[0],
-                        end_msg_id=priv_ids[-1],
-                        msg_count=len(priv_ids),
-                        tags=f"dream_digest,{day},consolidation",
-                    )
-                except Exception:
-                    pass
-        except Exception:
-            pass
-
-    # 3. 释怀超过 72 小时的过期旧心事
-    try:
-        import life_rhythm
-        result["pruned_worries"] = life_rhythm.prune_stale_worries(max_age_hours=72.0)
-    except Exception:
-        pass
-
-    # 3b. 记忆 4.0 夜间语义向量同步 + 事实蒸馏与新旧冲突覆写（优先 distill_model，离线兜底本地 qwen2.5:7b；仅在写日记/手动触发时跑 1 次，绝不阻塞守护循环）
-    if run_local_llm:
-        already_distilled = False
-        try:
-            if os.path.exists(DIARY_STATE_FILE):
-                _st_chk = json.load(open(DIARY_STATE_FILE, "r", encoding="utf-8"))
-                already_distilled = (_st_chk.get("last_llm_distill_date") == day)
-        except Exception:
-            already_distilled = False
-
-        if already_distilled:
-            result["local_distill"] = {"ok": True, "skipped": "already_distilled_today"}
-        else:
-            try:
-                import memory_engine
-                distill_res = memory_engine.distill_day(date_str=day, push_to_self_memory=True, dry_run=False)
-                result["local_distill"] = {
-                    "ok": bool(distill_res.get("ok")),
-                    "model": str(distill_res.get("distill_model") or ""),
-                    "backend": str(distill_res.get("distill_backend") or ""),
-                    "owner_extracted": int(distill_res.get("owner_extracted") or 0),
-                    "group_threads_extracted": int(distill_res.get("group_threads_extracted") or 0),
-                    "episodes_added": int((distill_res.get("sync") or {}).get("added") or 0),
-                }
-                if distill_res.get("ok"):
-                    os.makedirs(DATA_DIR, exist_ok=True)
-                    _st_w = {}
-                    if os.path.exists(DIARY_STATE_FILE):
-                        try:
-                            _st_w = json.load(open(DIARY_STATE_FILE, "r", encoding="utf-8"))
-                        except Exception:
-                            _st_w = {}
-                    _st_w["last_llm_distill_date"] = day
-                    with open(DIARY_STATE_FILE, "w", encoding="utf-8") as _sf:
-                        json.dump(_st_w, _sf, ensure_ascii=False, indent=2)
-            except Exception as _me_exc:
-                result["local_distill"] = {"ok": False, "error": str(_me_exc)}
-
-    # 4. 落盘当日蒸馏快照
-    try:
-        os.makedirs(DIARY_DIR, exist_ok=True)
-        dpath = os.path.join(DIARY_DIR, f"digest_{day}.json")
-        with open(dpath, "w", encoding="utf-8") as f:
-            json.dump(result, f, ensure_ascii=False, indent=2)
-        result["digest_path"] = dpath
-    except Exception:
-        pass
-
+            import chat_archive
+            import memory_engine
+            import life_rhythm
+            synced = chat_archive.sync_daily_l1_index()
+            result["l1_synced"] = int(synced or 0)
+            result["pruned_worries"] = life_rhythm.prune_stale_worries(max_age_hours=72.0)
+            info = memory_engine.distill_day(day, push_to_self_memory=run_local_llm)
+            for name in ("msg_count", "decisions", "open_loops"):
+                result[name] = info.pop(name)
+            result["local_distill"] = info
+        except Exception as exc:
+            result["local_distill"] = {"ok": False, "error": type(exc).__name__,
+                                      "hint": "请检查归档、日记目录与可选记忆服务，再重新执行 consolidate"}
+        save_json(path, result)
     return result
 
 
@@ -195,7 +71,7 @@ def write_diary(content: str, date_str: str | None = None, run_consolidation: bo
     """将今日星辉手账写入 data/diary/YYYY-MM-DD.md，自动附带当日情绪与天气抬头，并顺手执行夜间梦境蒸馏。"""
     os.makedirs(DIARY_DIR, exist_ok=True)
     now = datetime.datetime.now()
-    day = date_str or _today_str(now)
+    day = datetime.date.fromisoformat(date_str or _today_str(now)).isoformat()
     path = os.path.join(DIARY_DIR, f"{day}.md")
 
     mood_line = ""
@@ -228,15 +104,17 @@ def write_diary(content: str, date_str: str | None = None, run_consolidation: bo
             state = {}
     state["last_written_date"] = day
     state["last_path"] = path
-    state["last_consolidated_date"] = day
+    if run_consolidation and digest_info["local_distill"]["ok"]:
+        state["last_consolidated_date"] = day
     state["last_digest_summary"] = {
         "msg_count": digest_info.get("msg_count", 0),
         "decisions": len(digest_info.get("decisions") or []),
         "open_loops": len(digest_info.get("open_loops") or []),
         "pruned_worries": digest_info.get("pruned_worries", 0),
     }
-    with open(DIARY_STATE_FILE, "w", encoding="utf-8") as sf:
-        json.dump(state, sf, ensure_ascii=False, indent=2)
+    save_json(DIARY_STATE_FILE, state)
+    if run_consolidation and not digest_info["local_distill"]["ok"]:
+        raise RuntimeError("日记已保存，摘要整理失败，请查看当日 digest 并重试")
     return path
 
 
@@ -365,7 +243,12 @@ def main():
     elif args.cmd == "consolidate":
         info = consolidate_daily_memories(args.date)
         print(json.dumps(info, ensure_ascii=False, indent=2))
+        if not info["local_distill"]["ok"]:
+            sys.exit(1)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as exc:
+        sys.exit(f"未能完成日记操作，{exc}")

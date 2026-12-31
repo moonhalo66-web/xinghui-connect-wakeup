@@ -15,7 +15,7 @@ load_dotenv(ROOT / ".env", override=False, interpolate=False, encoding="utf-8-si
 CONFIG = ROOT / "active_brain.json"
 DATA = ROOT / "data"
 MEMORY = Path(os.environ.get("SELF_MEMORY_ROOT") or os.environ.get("SELF_MEMORY_DIR") or ROOT / "self-memory").resolve()
-API_BACKENDS = {"openai", "deepseek", "ollama", "qwen", "anthropic", "claude"}
+API_BACKENDS = {"harness", "openai", "deepseek", "ollama", "qwen", "anthropic", "claude"}
 BRIDGE_BACKENDS = {"dsh", "antigravity"}
 
 
@@ -71,6 +71,17 @@ def bili_allowed(cfg, uid):
     text = str(uid)
     return bool(cfg.get("enable_bilibili") and text.isascii() and text.isdigit() and int(text) > 0
                 and (text == str(cfg.get("owner_bilibili_id")) or int(text) in cfg.get("allowed_bilibili", [])))
+
+
+def validate_bilibili(cfg):
+    if cfg.get("enable_bilibili") is not True:
+        raise ValueError("请先设置 enable_bilibili 为 true")
+    for field in ("owner_bilibili_id", "bot_bilibili_id"):
+        value = str(cfg.get(field) or "")
+        if not value.isascii() or not value.isdigit() or int(value) <= 0:
+            raise ValueError("请设置正确的 " + field)
+    if int(cfg["owner_bilibili_id"]) == int(cfg["bot_bilibili_id"]):
+        raise ValueError("B 站联系人和机器人必须使用不同账号")
 
 
 def weather_location():

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import xh_config as xc
 
+import argparse
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -124,7 +125,37 @@ def log(msg: str):
                 pass
 
 
+_interactive_session = None
+
+
+def interactive_login():
+    """Fresh, visible browser for this invocation only. Never open an existing browser profile."""
+    global _interactive_session
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise SystemExit("请先运行 python install.py --social，并安装 Microsoft Edge") from None
+    print("请在专用 Edge 窗口登录机器人自己的 B 站账号。登录状态仅供本次运行。")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="msedge", headless=False)
+        try:
+            context = browser.new_context()
+            page = context.new_page()
+            page.goto("https://www.bilibili.com/", wait_until="domcontentloaded", timeout=45000)
+            input("确认已登录正确账号后按回车验证，取消按 Ctrl+C。")
+            # Only use the application's new in-memory session, restricted to Bilibili.
+            _interactive_session = {item["name"]: item["value"]
+                                    for item in context.cookies(["https://api.bilibili.com/"])
+                                    if item["name"] in {"SESSDATA", "bili_jct", "DedeUserID"}
+                                    and item["domain"].lstrip(".") == "bilibili.com"}
+        finally:
+            browser.close()
+    return verify_login()
+
+
 def load_cookies() -> dict:
+    if _interactive_session is not None:
+        return _interactive_session
     if os.path.exists(COOKIES_FILE):
         try:
             with open(COOKIES_FILE, "r", encoding="utf-8") as f:
@@ -159,6 +190,12 @@ def verify_login() -> bool:
         data = resp.json()
         if data.get("code") == 0 and data.get("data", {}).get("isLogin"):
             user_data = data["data"]
+            expected = str(xc.config().get("bot_bilibili_id") or "")
+            if not expected or expected != str(user_data.get("mid")):
+                shared_state["logged_in"] = False
+                shared_state["login_invalid"] = True
+                log("当前账号与 bot_bilibili_id 不符，已停止接入")
+                return False
             shared_state["logged_in"] = True
             shared_state["uid"] = user_data.get("mid", 0)
             shared_state["uname"] = user_data.get("uname", "")
@@ -543,7 +580,6 @@ _bili_fail_streak = 0
 _bili_last_err_sig = ""
 _bili_last_err_ts = 0.0
 _bili_cookie_alert_ts = 0.0
-_bili_cookie_attempt_ts = 0.0
 
 
 def _log_err_throttled(prefix: str, err: Exception) -> None:
@@ -557,40 +593,17 @@ def _log_err_throttled(prefix: str, err: Exception) -> None:
 
 
 def _notify_cookie_expired_once() -> None:
-    global _bili_cookie_alert_ts, _bili_cookie_attempt_ts
+    global _bili_cookie_alert_ts
     now = time.time()
-    if (_bili_cookie_alert_ts and now - _bili_cookie_alert_ts < 12 * 3600) or (
-            _bili_cookie_attempt_ts and now - _bili_cookie_attempt_ts < 300):
-        return
-    _bili_cookie_attempt_ts = now
-    try:
-        cfg = load_brain_config()
-        owner_qq = int(cfg.get("owner_qq") or 0)
-        if not owner_qq:
-            return
-        onebot = xc.onebot_url(cfg)
-        body = json.dumps({
-            "message_type": "private",
-            "user_id": owner_qq,
-            "message": [{"type": "text", "data": {"text": "主人！我这边检测到 B站 登录态失效啦，有空跑一下扫码登录脚本帮我续一下 Cookie 呗~"}}],
-        }, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(f"{onebot}/send_msg", data=body, method="POST", headers={"Content-Type": "application/json", **xc.onebot_headers()})
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=6) as response:
-            result = json.loads(response.read())
-        if result.get("status") != "ok" or result.get("retcode", 0) != 0:
-            log("B站登录失效通知未获 QQ 成功回执，稍后重试")
-            return
+    if now - _bili_cookie_alert_ts >= 300:
         _bili_cookie_alert_ts = now
-        log("已私聊主人提醒 B站 Cookie 失效")
-    except Exception as exc:
-        log(f"B站登录失效通知发送异常 {type(exc).__name__}，稍后重试")
+        log("B 站登录已失效，请停止服务并通过 --login 重新登录。")
 
 
 def sensory_worker():
-    """感官轮询主后台线程（2.0：断网指数退避 + 去重防日志刷爆 + Cookie 失效私聊提醒）"""
+    """登录失效时退避，并在本机提示。"""
     global _bili_fail_streak
     log("星辉 B站 感官神经轮询后台线程 2.0 启动喵！")
-    verify_login()
     last_notif_check = 0.0
 
     while True:
@@ -722,16 +735,34 @@ class BiliNerveHTTPHandler(BaseHTTPRequestHandler):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="B 站私信接入")
+    parser.add_argument("--login", action="store_true", help="使用独立窗口登录，仅在本次进程中有效")
+    parser.add_argument("--check-login", action="store_true", help="验证账号后退出，不启动消息轮询")
+    args = parser.parse_args()
     cfg = load_brain_config()
-    if not cfg.get("enable_bilibili") or not str(cfg.get("owner_bilibili_id") or "").isdigit():
-        raise SystemExit("请先配置 B 站 UID 并显式启用")
+    try:
+        xc.validate_bilibili(cfg)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    if not args.check_login:
+        name = xc.backend(cfg, "bilibili")
+        if name not in xc.API_BACKENDS or name == "harness":
+            raise SystemExit("请先为 B 站配置普通文字模型")
+        xc.check_provider(name, cfg)
+    try:
+        ready = interactive_login() if args.login else verify_login()
+    except Exception as exc:
+        raise SystemExit(f"登录未完成 ({type(exc).__name__})。请检查 Edge、网络及登录窗口。") from None
+    if not ready:
+        raise SystemExit("登录未确认。请核对 bot_bilibili_id，使用 --login 登录后重试")
+    print("已验证 B 站机器人登录账号")
+    if args.check_login:
+        return
     port = int(cfg.get("bilibili_api_port", 8082))
 
-    # 启动感官轮询线程
+    server = ThreadingHTTPServer(("127.0.0.1", port), BiliNerveHTTPHandler)
     t = threading.Thread(target=sensory_worker, daemon=True)
     t.start()
-
-    server = ThreadingHTTPServer(("127.0.0.1", port), BiliNerveHTTPHandler)
     log(f"星辉 B站 神经中枢 HTTP 服务已就绪，正在监听 127.0.0.1:{port} 喵！")
     try:
         server.serve_forever()

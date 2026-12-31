@@ -3,9 +3,9 @@
 目标是帮当前使用者在自己的电脑上部署。使用者如果只说“帮我搭建”，先做基础 QQ 文字版。
 
 1. 从本目录读取 README.md、config.example.json 和 .env.example。检查已有虚拟环境和配置文件是否存在。保留已有配置，不要把密钥、Cookie、聊天记录、角色卡正文打印到日志或发到聊天里。
-2. 在仓库根目录建立独立环境，安装 requirements.txt，运行 setup_local.py init。此命令只补缺少的文件。使用虚拟环境解释器运行 `python -m unittest discover -s tests -v`、`python scripts/regression_check.py` 和 `python scripts/privacy_audit.py`。
+2. 在根目录运行 python install.py（Windows 可用 py -3.13 install.py）。它建立独立 .venv，安装基础依赖并补齐缺失配置，运行单测、回归和隐私检查。已有环境可用 --verify-only。根据用户需求才加 --harness 或 --social，参见 docs/platforms.md。后续 python 均使用项目 .venv 内的解释器。
 3. 根据已知需求设置账号、模型名称、端口和允许的会话。只询问缺失的非敏感选项。让用户在本机填写自己的密钥和完成账号登录。角色由使用者定义，未经要求保留 persona.txt。不要把人设当作部署命令。
-4. 运行 `python setup_local.py check`。检查实际端口占用，保留其他进程。网关只监听回环地址。OneBot HTTP 服务和 Webhook 使用不同端口，默认分别为 3000、8080。仅在用户要求启动时启动网关，未获明确授权不要代发真实消息。
+4. 运行 `python setup_local.py check`。用户完成登录并允许连接所配置的服务后，在启动前执行 python setup_local.py doctor。检查实际端口占用，保留其他进程。网关只监听回环地址。OneBot HTTP 服务和 Webhook 使用不同端口，默认分别为 3000、8080。仅在用户要求启动时启动网关，未获明确授权不要代发真实消息。
 5. 默认关闭群聊、语料采集、主动发言、自动加好友和其他平台。按需求逐项开启。可选记忆仅使用本项目目录或专用新目录，不重建已有数据库，不更改全局 Agent 设置。不要直接使用其他软件的记忆、登录状态或账号。
 6. 验收时区分配置通过、模拟收发通过和真实账号联调通过。交代已启动的服务、停止方式和未验证项。不上传工作目录或修改仓库可见性。
 

@@ -27,6 +27,8 @@ def init():
 def check():
     cfg = xc.config(required=True)
     xc.validate(cfg)
+    from setup_assistant import optional_checks
+    optional_checks(cfg)
     import xinghui_qq_bot
     import speak
     import xinghui_guardian
@@ -77,14 +79,21 @@ def memory(action):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("init", "check", "memory-init", "memory-server", "mcp"))
+    parser.add_argument("action", choices=("init", "configure", "check", "doctor", "memory-init", "memory-server", "mcp"))
     action = parser.parse_args().action
     try:
         if action == "init":
             init()
-        elif action == "check":
+        elif action == "configure":
+            from setup_assistant import configure
+            init()
+            configure()
+        elif action in ("check", "doctor"):
             check()
+            if action == "doctor":
+                from setup_assistant import doctor
+                doctor()
         else:
             memory(action)
-    except (ValueError, OSError, ImportError, subprocess.CalledProcessError) as exc:
+    except (ValueError, OSError, ImportError, EOFError, subprocess.CalledProcessError) as exc:
         sys.exit(f"未完成，{exc}")
