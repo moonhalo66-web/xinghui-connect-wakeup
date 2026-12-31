@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0e1020" />
+  <title>星辉的专属小屋</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/api/avatar" />
+  <link rel="stylesheet" href="/assets/style.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- 顶部极简栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="icon brand-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3l1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9L12 3z" />
+        </svg>
+        <span class="brand-name">星辉的专属小屋</span>
+        <span class="brand-sub" id="headerDate">加载中</span>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="sync-hint" id="syncHint" title="最近一次状态同步时间">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span id="syncTime">--:--</span>
+        </span>
+        <button class="icon-btn" id="refreshBtn" type="button" title="立即刷新小屋状态" aria-label="立即刷新">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+          </svg>
+        </button>
+        <button class="theme-btn" id="themeToggle" type="button" title="切换星夜 / 晨光主题">
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+          </svg>
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span id="themeLabel">晨光手账</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体左右双栏 -->
+    <div class="layout">
+      <!-- 左侧固定陪伴栏 (340px) -->
+      <aside class="sidebar">
+        <!-- 星辉名片 -->
+        <section class="card profile-card">
+          <div class="profile-top">
+            <div class="avatar-ring" id="avatarRing" data-mood-tone="calm">
+              <img src="/api/avatar" alt="星辉" class="avatar-img" />
+            </div>
+            <div class="profile-meta">
+              <div class="profile-name-row">
+                <h1 class="profile-name">星辉</h1>
+                <span class="phase-tag" id="phaseTag">日常节律</span>
+              </div>
+              <div class="mood-pill" id="moodPill">
+                <span class="mood-dot"></span>
+                <span id="moodLabel">加载中</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 香槟暖金吐槽气泡 -->
+          <div class="remark-bubble" id="remarkBubble">
+            <svg class="icon icon-sm remark-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <p id="bubbleText">正在翻开今天的书桌…</p>
+          </div>
+
+          <!-- 天气与早晚安状态 -->
+          <div class="ambient-row">
+            <div class="ambient-item" id="weatherBox">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+              </svg>
+              <span id="weatherText">本地</span>
+            </div>
+            <div class="ambient-item" id="greetBox">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83"/>
+              </svg>
+              <span id="greetText">早晚安待机</span>
+            </div>
+          </div>
+
+          <!-- 睡醒回响（有内容时展示） -->
+          <div class="echo-strip hidden" id="echoBox">
+            <span class="echo-tag">昨夜余韵</span>
+            <span id="echoText"></span>
+          </div>
+
+          <!-- 2.0 双向情绪互动栏 -->
+          <div class="interact-bar" id="interactBar">
+            <button class="interact-btn" data-act="pat" type="button" title="顺毛摸摸头 (+心情 -不安)">摸摸头</button>
+            <button class="interact-btn" data-act="treat" type="button" title="投喂小猫条 (+精力 +心情)">喂猫条</button>
+            <button class="interact-btn" data-act="praise" type="button" title="夸夸星辉 (+心情 -不安)">夸夸她</button>
+            <button class="interact-btn" data-act="nap" type="button" title="让星辉小眯一会儿 (+精力)">小憩</button>
+          </div>
+        </section>
+
+        <!-- 精力与情绪四维度 -->
+        <section class="card vitals-card">
+          <div class="card-head">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+            </svg>
+            <span>此刻精力与情绪</span>
+          </div>
+
+          <div class="vital-item vital-energy">
+            <div class="vital-row">
+              <span class="vital-label-wrap">
+                <span class="vital-label">精力</span>
+                <span class="energy-badge hidden" id="energyCapBadge"></span>
+              </span>
+              <span class="vital-val" id="valEnergy">--</span>
+            </div>
+            <div class="bar-track bar-track-lg"><div class="bar-fill bar-energy" id="barEnergy" data-tone="high"></div></div>
+            <p class="vital-desc" id="descEnergy">读取中</p>
+          </div>
+
+          <div class="vital-item">
+            <div class="vital-row">
+              <span class="vital-label">心情</span>
+              <span class="vital-val" id="valMood">--</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-mood" id="barMood"></div></div>
+            <p class="vital-desc" id="descMood">读取中</p>
+          </div>
+
+          <div class="vital-item">
+            <div class="vital-row">
+              <span class="vital-label">不安</span>
+              <span class="vital-val" id="valAnxiety">--</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-anxiety" id="barAnxiety"></div></div>
+            <p class="vital-desc" id="descAnxiety">读取中</p>
+          </div>
+
+          <div class="vital-item">
+            <div class="vital-row">
+              <span class="vital-label">孤单</span>
+              <span class="vital-val" id="valLoneliness">--</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-loneliness" id="barLoneliness"></div></div>
+            <p class="vital-desc" id="descLoneliness">读取中</p>
+          </div>
+        </section>
+
+        <!-- 心底悄悄话（惦记的小事，有内容时柔和展示） -->
+        <section class="card worries-card hidden" id="worriesCard">
+          <div class="card-head">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span>心底惦记的小事</span>
+          </div>
+          <ul class="worries-list" id="worriesList"></ul>
+        </section>
+
+        <!-- 安静的守护指示灯 -->
+        <footer class="guardian-bar" aria-label="本地守护状态">
+          <span class="svc-pill" id="svcGuardian" title="本地守护进程 (:8109)"><i class="svc-dot"></i>guardian</span>
+          <span class="svc-pill" id="svcQqBot" title="QQ 网关"><i class="svc-dot"></i>qq_bot</span>
+          <span class="svc-pill" id="svcPet" title="桌面星辉桌宠"><i class="svc-dot"></i>pet</span>
+        </footer>
+      </aside>
+
+      <!-- 右侧主阅读区 -->
+      <main class="main-stage">
+        <div class="stage-header">
+          <nav class="tab-bar" role="tablist">
+            <button class="tab-btn active" data-tab="diary" role="tab" aria-selected="true" type="button">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+              </svg>
+              <span>星辉小日记</span>
+            </button>
+            <button class="tab-btn" data-tab="footprints" role="tab" aria-selected="false" type="button">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+              </svg>
+              <span>空间与日常足迹</span>
+            </button>
+            <button class="tab-btn" data-tab="affinity" role="tab" aria-selected="false" type="button">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6m-3-3h6"/>
+              </svg>
+              <span>好感度小本本</span>
+            </button>
+            <button class="tab-btn" data-tab="control" role="tab" aria-selected="false" type="button">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+              <span>中控台</span>
+            </button>
+            <button class="tab-btn" data-tab="vault" role="tab" aria-selected="false" type="button">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+              </svg>
+              <span>表情包与热梗</span>
+            </button>
+          </nav>
+
+          <div class="diary-nav-hint" id="diaryNavHint">
+            <button class="nav-arrow" id="prevDiaryBtn" type="button" title="较新一篇 (←)">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <span class="nav-counter" id="diaryCounter">0 / 0</span>
+            <button class="nav-arrow" id="nextDiaryBtn" type="button" title="更早一篇 (→)">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 视图 1：星辉小日记 -->
+        <section class="panel active" id="panelDiary">
+          <div class="timeline-strip" id="diaryTimeline" aria-label="日记日期时间轴"></div>
+          <article class="card journal-sheet" id="journalSheet">
+            <div class="empty-state">
+              <p>正在轻声翻开手账本…</p>
+            </div>
+          </article>
+        </section>
+
+        <!-- 视图 2：空间与日常足迹 -->
+        <section class="panel" id="panelFootprints">
+          <div class="footprints-grid">
+            <div class="card fp-card">
+              <div class="card-head card-head-between">
+                <span class="card-head-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>
+                  </svg>
+                  <span>精力账单与回血机制</span>
+                </span>
+                <span class="owner-exempt-tag">主人指令免扣电</span>
+              </div>
+              <div class="energy-ledger" id="energyLedger"></div>
+            </div>
+
+            <div class="card fp-card">
+              <div class="card-head">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                </svg>
+                <span>QQ 空间双向动态</span>
+              </div>
+              <div class="fp-list" id="qzoneSummary"></div>
+            </div>
+
+            <div class="card fp-card">
+              <div class="card-head card-head-between">
+                <span class="card-head-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                  </svg>
+                  <span>今日心情起伏曲线</span>
+                </span>
+                <span class="chart-hover-readout" id="moodChartHover">悬停节点查看详情</span>
+              </div>
+              <div class="mood-chart-wrap" id="moodChartWrap"></div>
+            </div>
+
+            <div class="card fp-card hidden" id="triggersCard">
+              <div class="card-head">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                </svg>
+                <span>今日心境触动瞬间</span>
+              </div>
+              <ul class="trigger-list" id="triggersList"></ul>
+            </div>
+
+            <div class="card fp-card">
+              <div class="card-head">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>
+                </svg>
+                <span>今日情绪足迹</span>
+              </div>
+              <ul class="notes-list" id="moodNotesList"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- 视图 3：好感度小本本 -->
+        <section class="panel" id="panelAffinity">
+          <div class="affinity-wrap">
+            <!-- 唯一主人特别席位 -->
+            <div class="card owner-bond-card" id="ownerBondCard"></div>
+
+            <!-- 筛选与搜索轻工具栏 -->
+            <div class="affinity-toolbar">
+              <div class="filter-pills" id="affFilters">
+                <button class="filter-pill active" data-filter="all" type="button">全部</button>
+                <button class="filter-pill" data-filter="changed" type="button">有好感变动</button>
+                <button class="filter-pill" data-filter="liked" type="button">偏喜欢</button>
+                <button class="filter-pill" data-filter="blacklist" type="button">小黑本</button>
+              </div>
+              <div class="affinity-controls">
+                <div class="search-box">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input type="text" id="affSearch" placeholder="搜昵称或 QQ…" autocomplete="off" />
+                </div>
+                <select class="sort-select" id="affSort" aria-label="排序方式">
+                  <option value="desc">好感高 → 低</option>
+                  <option value="asc">小黑本优先</option>
+                  <option value="today">今日变动优先</option>
+                </select>
+                <button class="filter-pill" id="affSyncBtn" type="button" title="从 QQ 实时拉取最新群名片与昵称" style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                  <span>同步名片</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="affinity-meta-line" id="affSummaryLine"></div>
+            <div class="affinity-grid" id="affinityGrid"></div>
+          </div>
+        </section>
+
+        <!-- 视图 4：全栈中控台与实时体检 -->
+        <section class="panel" id="panelControl">
+          <div class="control-grid">
+            <div class="card fp-card">
+              <div class="card-head card-head-between">
+                <span>神经进程矩阵</span>
+                <button class="mini-btn" id="btnHousekeep" type="button">一键大扫除</button>
+              </div>
+              <div class="svc-matrix" id="svcMatrix">加载中…</div>
+              <div class="ctrl-toast" id="ctrlToast"></div>
+            </div>
+
+            <div class="card fp-card">
+              <div class="card-head"><span>算力与磁盘体检</span></div>
+              <div class="telemetry-grid" id="telemetryBox">加载中…</div>
+              <div class="card-head" style="margin-top:16px;"><span>会话 Token 水位</span></div>
+              <div class="token-list" id="tokenList"></div>
+            </div>
+
+            <div class="card fp-card">
+              <div class="card-head"><span>声带与大脑热切换</span></div>
+              <div class="ctrl-row">
+                <label>语音引擎</label>
+                <select class="sort-select" id="ctrlVoiceEngine">
+                  <option value="indextts25">IndexTTS-2.5 (最新顶配·8维情感解耦)</option>
+                  <option value="cosyvoice">CosyVoice3 (12轮厄什栗微调)</option>
+                  <option value="sovits">GPT-SoVITS v2ProPlus</option>
+                </select>
+                <select class="sort-select" id="ctrlVoiceSpeaker">
+                  <option value="eshili">eshili (主力少女)</option>
+                  <option value="baili">baili</option>
+                  <option value="hanabi">hanabi (花火)</option>
+                  <option value="march7">march7 (三月七)</option>
+                </select>
+                <button class="mini-btn" id="btnSaveVoice" type="button">保存声线</button>
+              </div>
+              <div class="ctrl-row" style="margin-top:10px;">
+                <input class="ctrl-input" id="voiceTestInput" type="text" value="主人好呀，星辉 2.0 声带试音在线！" placeholder="输入试听台词…" />
+                <button class="mini-btn" id="btnTestVoice" type="button">现场试听</button>
+              </div>
+              <audio id="voicePreviewAudio" controls class="hidden" style="width:100%;margin-top:8px;height:32px;"></audio>
+              <div class="ctrl-row" style="margin-top:14px;">
+                <label>QQ 接管大脑</label>
+                <select class="sort-select" id="ctrlBrainTarget">
+                  <option value="default">恢复配置文件设置</option>
+                  <option value="deepseek">DeepSeek API</option>
+                  <option value="qwen">通义千问</option>
+                  <option value="anthropic">Claude</option>
+                  <option value="openai">OpenAI 兼容接口</option>
+                  <option value="ollama">本地 Ollama</option>
+                  <option value="antigravity">Antigravity</option>
+                  <option value="dsh">DeepSeek Harness</option>
+                </select>
+                <button class="mini-btn" id="btnSaveBrain" type="button">切换大脑</button>
+              </div>
+            </div>
+
+            <div class="card fp-card">
+              <div class="card-head"><span>课表与周期提醒管理</span></div>
+              <div class="ctrl-row">
+                <input class="ctrl-input" id="remAt" type="text" placeholder="时间如 07:55 或 2026-12-28 08:00" style="max-width:190px;" />
+                <select class="sort-select" id="remRepeat">
+                  <option value="none">一次性</option>
+                  <option value="daily">每天</option>
+                  <option value="weekdays">工作日</option>
+                  <option value="weekly">每周</option>
+                </select>
+                <label class="chk-inline"><input type="checkbox" id="remTts" /> 语音</label>
+              </div>
+              <div class="ctrl-row" style="margin-top:8px;">
+                <input class="ctrl-input" id="remText" type="text" placeholder="到点提醒内容…" />
+                <button class="mini-btn" id="btnAddRem" type="button">添加</button>
+              </div>
+              <ul class="rem-list" id="remList"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- 视图 5：表情包收藏墙与热梗词典 -->
+        <section class="panel" id="panelVault">
+          <div class="vault-wrap">
+            <div class="card fp-card">
+              <div class="card-head card-head-between">
+                <span>表情包收藏墙 (<span id="memeCount">0</span>)</span>
+                <input class="ctrl-input" id="memeSearch" type="text" placeholder="搜标签/描述…" style="max-width:200px;" />
+              </div>
+              <div class="meme-grid" id="memeGrid">加载中…</div>
+            </div>
+            <div class="card fp-card" style="margin-top:16px;">
+              <div class="card-head card-head-between">
+                <span>共享热梗词典 (<span id="hotMemeCount">0</span>)</span>
+                <input class="ctrl-input" id="hotMemeSearch" type="text" placeholder="搜热梗…" style="max-width:200px;" />
+              </div>
+              <div class="hot-meme-list" id="hotMemeList"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>

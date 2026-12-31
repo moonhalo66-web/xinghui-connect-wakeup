@@ -1,0 +1,93 @@
+# XingHui · 平台接入与唤醒
+
+一台电脑运行 QQ 机器人，收到消息后调用你选择的模型，再把文字回复发回原会话。**先跑通 QQ 私聊**，再按需要加群聊、长期记忆、提醒或本地 Agent。你可以自己改名字、人设和说话风格。
+
+## 交给你的 AI 搭建
+
+下载源码并解压，让能在这台电脑上运行命令的 AI 打开解压目录，发送下面这段话。
+
+> 请按仓库里的 AGENTS.md 和 README.md 在独立虚拟环境部署基础版。先运行离线测试，再帮我配置自己的模型、QQ 号和 OneBot。密钥由我填在本机，不要在聊天中索取或打印。保留已有配置。先只开主人私聊，不自动加群、不发测试消息、不启用其他平台。完成时告诉我哪些已在本地验证，哪些仍需登录或实测。
+
+## 自己搭建
+
+下文使用 Windows PowerShell。建议 Python 3.11–3.13，本包在 Windows、Python 3.13 上做了离线测试。基础版不用 Node、GPU、Harness 或 Antigravity。使用云模型可能产生费用。
+
+### 1. 准备环境
+
+在含本文件的目录打开 PowerShell。下文各终端都从这个目录开始。系统只有 `python` 命令时，第一行可将 `py -3` 换成 `python`。
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe setup_local.py init
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+初始化只创建缺少的文件。测试在临时目录启动网关与模拟服务，不需要真实账号。没有 Node.js 24+ 时跳过可选记忆测试。
+
+### 2. 填自己的账号与模型
+
+用 UTF-8 文本编辑器修改根目录的三个本地文件。Windows 上注意不要把 `.env` 保存为 `.env.txt`。
+
+| 文件 | 要改什么 |
+|---|---|
+| `active_brain.json` | 把 `owner_qq` 填成你的 QQ 数字，`bot_qq` 填成另一个用于登录机器人的 QQ 数字。两项都不要引号。设定 `brain_backend` |
+| `.env` | 只填所选供应商的那组值，去掉对应行开头的 `#`。不需要的项留空 |
+| `persona.txt` | 自由写角色、语气和边界。网关的群内唤醒词另由 `aliases` 数组设置，例如 `["小助", "小助手"]` |
+
+| brain_backend | 必填环境变量 | 说明 |
+|---|---|---|
+| `deepseek` | `DEEPSEEK_API_KEY` | 默认选项。用 `DEEPSEEK_MODEL` 覆盖示例模型 |
+| `qwen` | `DASHSCOPE_API_KEY` | 默认百炼兼容接口和 `qwen-plus`。用 `QWEN_MODEL` 改模型 |
+| `anthropic` | `ANTHROPIC_API_KEY`、`ANTHROPIC_MODEL` | Claude 原生 Messages 接口。可在 active_brain.json 的 `anthropic_backend.max_tokens` 设置最大输出长度，默认 1024 |
+| `openai` | `OPENAI_API_KEY`、`OPENAI_MODEL` | 默认 OpenAI。其他兼容服务需填自己的 `OPENAI_BASE_URL`，地址含版本目录，不含 `/chat/completions` |
+| `ollama` | `OLLAMA_MODEL` | 填本机已安装的模型名。服务默认在 `http://127.0.0.1:11434/v1`，无需密钥 |
+
+使用确实在你账号中可用的模型名。每个供应商单独读取密钥。已有进程环境变量优先于 `.env`。旧版用户请移除旧 `openai_backend` 里的 DeepSeek 地址和旧 `BRAIN_BACKEND` 覆盖值。**不要把密钥发给部署助手或放进人设。**
+
+### 3. 配置 QQ 协议端
+
+使用你自己获准使用的 [NapCatQQ](https://github.com/NapNeko/NapCatQQ) 或兼容 OneBot v11 的协议端，登录机器人账号，设置两条本机连接。
+
+| 协议端配置 | 模板地址 | 方向 |
+|---|---|---|
+| HTTP 服务端 | `http://127.0.0.1:3000` | 机器人调用 OneBot 发消息。地址对应 `onebot_api` |
+| HTTP 客户端上报 | `http://127.0.0.1:8080/` | 协议端向网关 POST 消息和撤回通知。端口对应 `qq_webhook_port` |
+
+建议上报数组格式的消息。HTTP 服务端如启用访问令牌，填 `ONEBOT_ACCESS_TOKEN`。上报端如设置 OneBot 签名 secret，填同一值到 `ONEBOT_WEBHOOK_SECRET`。不要把控制接口或 Webhook 直接暴露到公网。
+
+### 4. 检查并启动
+
+```powershell
+.\.venv\Scripts\python.exe setup_local.py check
+.\.venv\Scripts\python.exe xinghui_qq_bot.py
+```
+
+检查命令只验证配置和导入。看到 Webhook 地址后，用你的主人账号私聊机器人。收到一条来自机器人的真实回复，才算本机联调成功。按 Ctrl+C 停止。改配置后重启进程。
+
+- 想加群聊时，把允许的群号填入 `allowed_groups` 数字数组。基础版只响应群内 @ 机器人或包含 `aliases` 的文字。其他私聊账号由 `allowed_private` 控制。暂停群填入 `paused_groups`，在语料采集前过滤。
+- 基础版会短暂合并追发，按会话保存最近的对话。模型超时或限流时最多重试三次，重启后继续处理有效待办。若平台送达状态不明，不自动重发。撤回只取消尚未发出的内容。
+- 没有反应时，先核对机器人账号、两个端口和上报地址，再查白名单、签名、模型名称及服务状态。用 `python switch_brain.py` 查看有效后端，`python switch_brain.py default` 恢复配置文件选择。下文的 `python` 均指本虚拟环境解释器。
+
+## 可选功能
+
+| 需要什么 | 如何开启 | 需要知道的限制 |
+|---|---|---|
+| 完整版 | 将 `mode` 改为 `full`，仍启动 QQ 网关 | 使用原有聚合、群上下文、节律、消息存档和本地反射。部分本地能力依赖 Windows。文字模型不具备执行任意工具的能力 |
+| 记忆与星图 | 按 [记忆安装说明](self-memory/README.md) 建库并运行服务，再开 `enable_memory` | 本地 Node.js 24+ 与向量服务。主人私聊发送「记住：内容」才触发显式记录 |
+| 星辉小屋 | 在新终端运行 `python xinghui_house_server.py`，打开 [本地小屋](http://127.0.0.1:8108/) | 不配置声音模型也能打开，语音、桌宠等面板可能显示离线 |
+| 提醒与天气 | 新终端运行 `python reminder_daemon.py` | 早报需开 `enable_morning_briefing`。群天气需设置 `weather_group_id` 并允许该群。位置默认留空，不发起天气查询。实况可在 .env 填 `XINGHUI_WEATHER_STATION`，预报需填 `XINGHUI_WEATHER_LAT` 和 `XINGHUI_WEATHER_LON`。相应天气服务会收到站号或坐标，建议只填城市级位置 |
+| 群语料与主动互动 | 完整版分别设置 `enable_group_learning`、`enable_proactive` | 默认关闭。先征得参与者同意。自动处理好友申请另由 `enable_friend_requests` 控制 |
+| 看门狗 | 配置 `guardian_services` 后运行 `python xinghui_guardian.py`，与手动启动相同服务二选一 | 默认只拉起 `qq`。支持 `house`、`reminder`、`care`、`bilibili`、`douyin`。不接管外部 NapCat、记忆库和 GPU 服务，不按名称结束进程 |
+| DeepSeek Harness | 完整版，先启动兼容的本机桥插件，设置 `DSH_BRIDGE_FILE` 或使用用户目录下的 `.dsh/bridge.json`，运行 `python switch_brain.py dsh` | 依赖外部桥的 `GET /health` 和 `POST /tasks`，本仓库提供调用端。桥受理不代表 QQ 已送达 |
+| Antigravity | 完整版，设置 `ANTIGRAVITY_AGENTAPI_EXE`、自己的 `master_conversation_id`，运行 `python switch_brain.py antigravity` | 需要匹配版本的本机 Agent 和已登录会话。原生 Agent 可能有本机操作权限，只接入可信账号 |
+| B 站私信 | 配置 `enable_bilibili`、`owner_bilibili_id` 和可选 `allowed_bilibili`，运行 `python bilibili_manager.py` | 实验性。需自己的有效本地登录状态。通用文本后端只回白名单私信，通知不转发到 QQ。公开发帖、评论和弹幕接口默认关闭 |
+| 抖音私信 | `python -m pip install -r requirements-social.txt`，配置 `enable_douyin`、`owner_douyin_name`、`owner_douyin_id`，首次设置 `douyin_show_login` 为 true。运行 `python douyin_manager.py` | 实验性，需本机 Edge 和自行登录。浏览器通过显示名选择联系人，配置的 ID 仅用于本地路由和称呼，无法核验对方身份。重名时请勿使用。没有陌生人自动回复。分发版移除了脚本执行接口，网页工具不复用私信登录状态 |
+
+**范围说明**　仓库提供可运行的文字网关和扩展源码。第三方登录、模型账号、语音权重、浏览器环境和本地 Agent 插件需自行准备。仓库离线测试覆盖模拟收发与路由，无法替代你对真实服务的验证。
+
+## 数据与发布
+
+`data/` 内含会话、重试队列、日志及可选平台的本机状态。使用云模型时，待回答文本、上下文和召回片段会发给所选服务。换模型不会迁移旧供应商的本地历史。换机器人建议使用独立目录。请勿将运行目录整体打包转发。
+
+运行 `python scripts/regression_check.py` 和 `python scripts/privacy_audit.py` 做离线回归与当前文件检查。对打包产物运行 `python scripts/privacy_audit.py --archive release.zip` 可以检查 ZIP 中的全部文件，包括本地忽略项。检查只覆盖常见模式，不扫描 Git 历史，发布前仍需人工核对。发布时使用审核过的跟踪文件生成快照，不携带 `.git`、密钥、个人人设或运行数据。项目使用 [MIT 许可](LICENSE)。

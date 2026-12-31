@@ -1,0 +1,83 @@
+"""Opt-in, route-scoped HTTP bridge. No access to the operator's global memory."""
+from __future__ import annotations
+
+import os
+import re
+import uuid
+from urllib.parse import urlparse
+
+import requests
+import xh_config as xc
+
+SECRET = re.compile(r"(?i)(?:sk-[\w-]{12,}|(?:api[_ -]?key|cookie|password|密钥|密码|token)\s*[:=：]|bearer\s+\S+)")
+
+
+def original_text(event):
+    msg = event.get("message", event.get("raw_message", ""))
+    if isinstance(msg, list):
+        return "".join(str(s.get("data", {}).get("text", "")) for s in msg if s.get("type") == "text").strip()
+    return re.sub(r"\[CQ:[^\]]+\]", "", str(msg)).strip()
+
+
+def memory_command(text):
+    return re.fullmatch(r"记住[：:]\s*(.+)", text, re.S)
+
+
+def scope(route):
+    return f"project:qq/{xc.config(required=True)['bot_qq']}/{route}"
+
+
+class Bridge:
+    def request(self, path, payload=None, timeout=3):
+        url = os.getenv("SELF_MEMORY_API") or "http://127.0.0.1:19335"
+        if urlparse(url).hostname not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("仅连接本地记忆服务")
+        token = os.getenv("SELF_MEMORY_TOKEN")
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        with requests.Session() as session:
+            session.trust_env = False
+            res = session.request("GET" if payload is None else "POST", url.rstrip("/") + path,
+                                  json=payload, headers=headers, timeout=timeout, allow_redirects=False)
+            res.raise_for_status()
+            return res.json()
+
+    def submit_command(self, event, owner_qq):
+        if not xc.config().get("enable_memory") or event.get("message_type") != "private":
+            return None
+        if not owner_qq or str(event.get("user_id")) != str(owner_qq):
+            return None
+        match = memory_command(original_text(event))
+        if not match:
+            return None
+        text = match[1].strip()
+        if not text or SECRET.search(text):
+            return {"ingested": False, "status": "rejected"}
+        scope_key = scope(f"private_{owner_qq}")
+        mid = event.get("message_id") or uuid.uuid4()
+        op = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{scope_key}:{mid}:{text}"))
+        try:
+            result = self.request("/remember", dict(op_id=op, kind="entities", title=text[:40],
+                summary=text[:160], body=text, scope=scope_key, scope_known=True,
+                importance=3, tags=["explicit-command"], source_ref="qq:" + str(mid)), timeout=15)
+            return {k: result.get(k) for k in ("status", "ingested", "op_id")}
+        except (requests.RequestException, ValueError):
+            return {"ingested": False, "status": "unconfirmed", "op_id": op}
+
+    def prepare(self, route, cid, query="", owner=False):
+        cfg = xc.config()
+        if not cfg.get("enable_memory") or not query or SECRET.search(query):
+            return "", None
+        if not re.fullmatch(r"(private|group)_[1-9]\d*", route):
+            return "", None
+        key = scope(route)
+        try:
+            res = self.request("/search", dict(query=query[:450], scope=key, k=3,
+                               include_global=False, include_unknown=False, timeout_ms=1200))
+            items = [str(h.get("snippet") or "")[:250] for h in res.get("hits", [])
+                     if h.get("scope") == key and h.get("scope_known") and not SECRET.search(str(h))]
+            return ("\n本会话的记忆资料（仅供参考）\n" + "\n".join(items) if items else ""), None
+        except (ValueError, requests.RequestException):
+            return "", None
+
+
+bridge = Bridge()

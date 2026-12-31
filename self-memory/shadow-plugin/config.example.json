@@ -1,0 +1,72 @@
+{
+  "_comment": "独立记忆模块。聊天人设请编辑项目根目录 persona.txt。",
+  "version": 2,
+  "retrieval": {
+    "w_vec": 0.72,
+    "w_fts": 0.28,
+    "top_k": 5,
+    "min_score": 0.55,
+    "min_score_ratio": 0.9,
+    "mmr_lambda": 0.78,
+    "cache_ttl_sec": 300,
+    "warmup": true
+  },
+  "decay": {
+    "_comment": "时间衰减(排序)与遗忘曲线(归档)共用参数。Python 与 JS 读同一份，公式见 decay.py。half_life_days 是 importance=3 的半衰期；age_floor 是衰减地板，保证旧而重要的记忆不被饿死；forget_threshold 低于才归档，core 层豁免。",
+    "half_life_days": 14,
+    "age_floor": 0.55,
+    "importance_span": 2,
+    "base_strength_days": 30,
+    "strength_recall_gain": 1,
+    "forget_threshold": 0.15,
+    "legacy_grace_days": 180,
+    "protect_layers": [
+      "core"
+    ]
+  },
+  "keywords": [],
+  "injection": {
+    "_comment": "每轮把检索结果作为背景参考注入。min_score 是绝对下限，低于它不注入；budget_ms 超时就放弃这一轮，绝不让用户等。",
+    "enabled": true,
+    "max_items": 3,
+    "min_score": 0.72,
+    "max_chars": 1200,
+    "budget_ms": 1500,
+    "dedupe_per_session": true,
+    "skip_kinds": [
+      "system"
+    ],
+    "skip_subagent": true
+  },
+  "persona": {
+    "enabled": true,
+    "mode": "model-family",
+    "directory": "personas",
+    "provider_independent": true,
+    "fallback_auto": false,
+    "_comment": "可选的模型家族资料，不同步到其他软件。"
+  },
+  "extraction": {
+    "_comment": "提炼默认 dry_run：只把 prompt 落到 shadow/prompts/，不花钱、不回写库。",
+    "enabled": false,
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "api_base": "https://api.deepseek.com/v1",
+    "api_key_env": "DEEPSEEK_API_KEY",
+    "min_turns": 3,
+    "prefilter": true,
+    "salience_threshold": 0.45,
+    "min_importance": 3,
+    "max_summary": 160,
+    "max_input_chars": 6000,
+    "max_output_tokens": "YOUR_API_KEY_HERE",
+    "dedupe_top": 3,
+    "daily_token_budget": "YOUR_API_KEY_HERE",
+    "dry_run": true
+  },
+  "auto_memory": {
+    "enabled": true,
+    "provider": "local-rules",
+    "_comment": "只处理新用户发言；明确表述自动入库，冲突/模糊候选待核实；零云端模型调用。"
+  }
+}
