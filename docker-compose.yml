@@ -60,6 +60,27 @@ services:
       - napcat_config:/app/napcat/config
       - napcat_qq:/app/.config/QQ
 
+  xinghui-console:
+    image: xinghui-connect-wakeup:latest
+    container_name: xinghui-console
+    profiles: ["console"]
+    restart: unless-stopped
+    command: ["python", "-u", "web_console.py", "--host", "0.0.0.0", "--port", "8109"]
+    env_file:
+      - .env
+    environment:
+      XINGHUI_BASE_DIR: /app
+      XINGHUI_CONSOLE_HOST: 0.0.0.0
+      XINGHUI_CONSOLE_PORT: 8109
+    ports:
+      - "${CONSOLE_PORT:-8109}:8109"
+    volumes:
+      - ./data:/app/data
+      - ./active_brain.json:/app/active_brain.json
+      - ./persona.txt:/app/persona.txt
+      - ./.env:/app/.env
+      - ./plugins:/app/plugins:ro
+
   xinghui-house:
     image: xinghui-connect-wakeup:latest
     container_name: xinghui-house

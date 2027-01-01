@@ -31,6 +31,7 @@ flowchart LR
 | `xinghui configure` | 交互式配置账号、QQ 号与模型后端 |
 | `xinghui check` / `xinghui doctor` | 离线校验配置与在线连通性体检 |
 | `xinghui run` | 启动 QQ OneBot v11 网关服务 |
+| `xinghui console` | 启动零配置 Web 向导与 Memory V2 可视化记忆面板（默认 `127.0.0.1:8109`） |
 | `xinghui plugins` | 列出已发现插件、优先级与斜杠命令 |
 | `xinghui memory [show\|note\|search]` | 管理 Memory V2 常驻总览与墓碑防诈尸 |
 | `xinghui audit` | 一键运行回归检查与隐私防泄露门禁 |
@@ -51,7 +52,10 @@ docker compose up -d
 # 2) 全栈一键拉起（网关 + NapCat OneBot v11 容器，记得在 .env 设 ONEBOT_API_URL=http://napcat:3000）
 docker compose --profile napcat up -d
 
-# 3) 可选：同时拉起星辉小屋 Web 面板（默认 8108 端口）
+# 3) 可选：拉起零配置 Web 控制台与 Memory V2 可视化记忆面板（默认 http://127.0.0.1:8109）
+docker compose --profile console up -d
+
+# 4) 可选：同时拉起星辉小屋 Web 面板（默认 8108 端口）
 docker compose --profile house up -d
 ```
 
@@ -135,7 +139,9 @@ py -3.13 install.py
 |---|---|---|
 | 完整版 | 将 `mode` 改为 `full`，仍启动 QQ 网关 | 使用原有聚合、群上下文、节律、消息存档和本地反射。部分本地能力依赖 Windows。文字模型不具备执行任意工具的能力 |
 | 记忆与星图 | 按 [记忆安装说明](self-memory/README.md) 建库并运行服务，再开 `enable_memory` | 本地 Node.js 24+ 与向量服务。主人私聊发送「记住：内容」才触发显式记录 |
-| 插件系统（Plugin API v1.0） | 在 `active_brain.json` 设 `enable_plugins: true`（或环境变量 `XINGHUI_ENABLE_PLUGINS=1`），将插件放进 `plugins/` | 支持命令插件（如内置 `/ping`、`/plugins`）、消息前后置钩子与 `ChannelPlugin` 平台适配器，单个插件异常自动隔离。详见 [插件开发指南](docs/plugins.md) |
+| Web 控制台与记忆面板 | 运行 `python xinghui_cli.py console`（或 `docker compose --profile console up -d`），访问 `http://127.0.0.1:8109/` | 可视化编辑配置、查看 Memory V2 常驻总览字节进度条、一键记/改/忘墓碑与查看插件/MCP 状态。密钥仅单向写入 `.env` 不回显，公网部署务必设置 `XINGHUI_CONSOLE_TOKEN` |
+| MCP 工具桥接 | 复制 `mcp_servers.example.json` 为 `mcp_servers.json` 并启用 `enable_plugins: true` | 兼容标准 MCP JSON-RPC 2.0（HTTP 与 stdio 两种传输），提供 `/mcp` 工具查看与主人专属 `/tool` 调用，支持导出 OpenAI Tool Schema。详见 [MCP 接入指南](docs/mcp.md) |
+| 插件系统（Plugin API v1.0） | 在 `active_brain.json` 设 `enable_plugins: true`（或环境变量 `XINGHUI_ENABLE_PLUGINS=1`），将插件放进 `plugins/` | 支持命令插件（如内置 `/ping`、`/plugins`、`/mcp`）、消息前后置钩子与 `ChannelPlugin` 平台适配器，单个插件异常自动隔离。详见 [插件开发指南](docs/plugins.md) |
 | Memory V2 总览记忆 | 运行 `python memory_v2.py show` / `note` / `forget` / `correct` / `backfill` / `search` | 维护 `data/memories_v2/memory_summary.md`（<=8.5KB 常驻总览）、`rollout_summaries/` 与防诈尸墓碑表，主控换窗自动注入 |
 | 日志异常哨兵 | 运行 `python log_sentinel.py --watch`（支持 `--once` / `--self-test` / `--status`） | 0-Token 增量监控核心日志，发现 Traceback 或高频接口异常时自动派单修复，内置冷却与熔断，无法自愈时经 `speak.py` 告警主人 |
 | 星辉小屋 | 在新终端运行 `python xinghui_house_server.py`，打开 [本地小屋](http://127.0.0.1:8108/) | 不配置声音模型也能打开，语音、桌宠等面板可能显示离线 |

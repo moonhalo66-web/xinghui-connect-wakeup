@@ -1,0 +1,161 @@
+# -*- coding: utf-8 -*-
+"""Tests for the Zero-Config Web Console, Memory V2 visual APIs, and MCP JSON-RPC bridge."""
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+import memory_v2
+import web_console
+import xh_config as xc
+from mcp_bridge import McpServerConfig, McpToolRegistry
+from plugin_api import MessageEvent, PluginContext
+from plugins.builtin_mcp import BuiltinMcpPlugin
+
+
+class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="xinghui_console_")
+        self.root = Path(self._tmp.name)
+        self.patches = [
+            patch.object(xc, "ROOT", self.root),
+            patch.object(xc, "CONFIG", self.root / "active_brain.json"),
+            patch.object(xc, "DATA", self.root / "data"),
+            patch.object(memory_v2, "BASE_DIR", self.root),
+        ]
+        for p in self.patches:
+            p.start()
+        (self.root / "active_brain.json").write_text(
+            json.dumps({"mode": "basic", "brain_backend": "deepseek", "owner_qq": 11111, "bot_qq": 22222, "bot_name": "XingHui"}),
+            encoding="utf-8",
+        )
+        (self.root / "persona.txt").write_text("测试人设", encoding="utf-8")
+
+    async def asyncTearDown(self) -> None:
+        for p in reversed(self.patches):
+            p.stop()
+        self._tmp.cleanup()
+
+    async def test_console_ui_config_secrets_and_memory_v2_apis(self):
+        app = web_console.create_console_app()
+        async with TestClient(TestServer(app)) as client:
+            # 1. HTML UI loads cleanly
+            r_idx = await client.get("/")
+            self.assertEqual(r_idx.status, 200)
+            self.assertIn("XingHui Console", await r_idx.text())
+
+            # 2. Save config & write-only secret without echoing plaintext
+            r_save = await client.post(
+                "/api/config",
+                json={
+                    "config": {"mode": "full", "enable_plugins": True, "bot_name": "StarBot"},
+                    "persona": "新人设",
+                    "secrets": {"DEEPSEEK_API_KEY": "mock-key"},
+                },
+            )
+            self.assertEqual(r_save.status, 200)
+            save_body = await r_save.json()
+            self.assertEqual(save_body["updated_secrets"], ["DEEPSEEK_API_KEY"])
+            self.assertTrue(save_body["secrets_configured"]["DEEPSEEK_API_KEY"])
+
+            r_cfg = await client.get("/api/config")
+            cfg_body = await r_cfg.json()
+            self.assertEqual(cfg_body["config"]["bot_name"], "StarBot")
+            self.assertEqual(cfg_body["persona"], "新人设")
+            self.assertNotIn("mock-key", json.dumps(cfg_body))
+
+            # 3. Memory V2 note, forget tombstone, and inspect
+            r_note = await client.post("/api/memory/note", json={"text": "偏好直接代码评审"})
+            self.assertEqual(r_note.status, 200)
+
+            r_forget = await client.post("/api/memory/forget", json={"claim": "旧偏好内容", "reason": "test"})
+            self.assertEqual(r_forget.status, 200)
+
+            r_mem = await client.get("/api/memory")
+            mem_body = await r_mem.json()
+            self.assertTrue(mem_body["ok"])
+            self.assertEqual(len(mem_body["tombstones"]), 1)
+            self.assertEqual(mem_body["tombstones"][0]["claim"], "旧偏好内容")
+
+            # 4. Status reflects updated values
+            r_st = await client.get("/api/status")
+            st_body = await r_st.json()
+            self.assertEqual(st_body["bot_name"], "StarBot")
+            self.assertEqual(st_body["memory_v2"]["tombstones_count"], 1)
+
+    async def test_console_optional_token_auth(self):
+        app = web_console.create_console_app()
+        with patch.dict(os.environ, {"XINGHUI_CONSOLE_TOKEN": "top-secret"}):
+            async with TestClient(TestServer(app)) as client:
+                self.assertEqual((await client.get("/api/status")).status, 401)
+                ok_resp = await client.get("/api/status", headers={"X-Console-Token": "top-secret"})
+                self.assertEqual(ok_resp.status, 200)
+
+    async def test_mcp_http_bridge_discovery_call_and_plugin_guard(self):
+        async def fake_mcp_handler(request: web.Request) -> web.Response:
+            req = await request.json()
+            method = req.get("method")
+            rid = req.get("id")
+            if method == "tools/list":
+                return web.json_response(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": rid,
+                        "result": {
+                            "tools": [
+                                {
+                                    "name": "echo_sum",
+                                    "description": "Add two numbers",
+                                    "inputSchema": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+                                }
+                            ]
+                        },
+                    }
+                )
+            if method == "tools/call":
+                args = (req.get("params") or {}).get("arguments") or {}
+                return web.json_response(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": rid,
+                        "result": {"sum": int(args.get("a", 0)) + int(args.get("b", 0))},
+                    }
+                )
+            return web.json_response({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "not found"}})
+
+        mock_app = web.Application()
+        mock_app.router.add_post("/mcp", fake_mcp_handler)
+        async with TestServer(mock_app) as server:
+            url = str(server.make_url("/mcp"))
+            reg = McpToolRegistry([McpServerConfig(name="math", transport="http", url=url)])
+            tools = await reg.refresh()
+            self.assertEqual([t.qualified_name for t in tools], ["math__echo_sum"])
+            openai_tools = reg.to_openai_tools()
+            self.assertEqual(openai_tools[0]["function"]["name"], "math__echo_sum")
+
+            res = await reg.call_tool("math__echo_sum", {"a": 19, "b": 23})
+            self.assertEqual(res, {"sum": 42})
+
+            # Plugin command checks (including owner-only guard)
+            plugin = BuiltinMcpPlugin(registry=reg)
+            ctx = PluginContext(mode="basic", bot_name="XingHui", owner_qq=11111)
+            guest_ev = MessageEvent(platform="qq", channel_type="private", route_key="private_99", user_id="99", text="/tool math__echo_sum", is_owner=False)
+            guest_res = await plugin.on_command("tool", 'math__echo_sum {"a":1,"b":2}', guest_ev, ctx)
+            self.assertTrue(guest_res.handled)
+            self.assertIn("仅主人", guest_res.reply)
+
+            owner_ev = MessageEvent(platform="qq", channel_type="private", route_key="private_11111", user_id="11111", text="/tool math__echo_sum", is_owner=True)
+            owner_res = await plugin.on_command("tool", 'math__echo_sum {"a":7,"b":8}', owner_ev, ctx)
+            self.assertTrue(owner_res.handled)
+            self.assertIn("15", owner_res.reply)
+
+
+if __name__ == "__main__":
+    unittest.main()

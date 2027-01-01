@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XingHui Console · 零配置引导与 Memory V2 可视化面板</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: rgba(20, 27, 48, 0.85);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #172554, var(--bg) 55%);
+      color: var(--text); min-height: 100vh; padding: 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 22px; letter-spacing: 0.3px; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid rgba(56,189,248,0.35); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .tab { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; font-size: 14px; }
+    .tab.active { color: var(--text); border-color: var(--accent); background: rgba(56,189,248,0.14); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; backdrop-filter: blur(10px); }
+    .metric-label { font-size: 12px; color: var(--muted); }
+    .metric-val { font-size: 22px; font-weight: 600; margin-top: 6px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+    input, select, textarea {
+      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.9); color: var(--text); font-size: 14px;
+    }
+    textarea { min-height: 110px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    button {
+      padding: 9px 16px; border-radius: 8px; border: none; background: var(--accent); color: #082f49;
+      font-weight: 600; cursor: pointer; font-size: 14px; margin-top: 12px;
+    }
+    button.secondary { background: rgba(148,163,184,0.2); color: var(--text); }
+    button.danger { background: rgba(248,113,113,0.22); color: var(--danger); border: 1px solid rgba(248,113,113,0.4); }
+    .bar { height: 8px; border-radius: 999px; background: rgba(148,163,184,0.18); overflow: hidden; margin-top: 8px; }
+    .bar > div { height: 100%; background: linear-gradient(90deg, var(--ok), var(--accent)); transition: width .25s; }
+    pre {
+      white-space: pre-wrap; word-break: break-word; background: rgba(2, 6, 23, 0.72);
+      border: 1px solid var(--border); border-radius: 10px; padding: 14px; font-size: 13px; max-height: 360px; overflow: auto;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+    .toast { position: fixed; bottom: 20px; right: 20px; padding: 10px 16px; border-radius: 10px; background: #0f172a; border: 1px solid var(--accent); display: none; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; margin-right: 6px; background: rgba(52,211,153,0.16); color: var(--ok); }
+    .pill.off { background: rgba(148,163,184,0.16); color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>XingHui Console</h1>
+        <div style="color:var(--muted);font-size:13px;margin-top:4px;">零配置向导 · Memory V2 可视化记忆面板 · Plugin &amp; MCP 管理台</div>
+      </div>
+      <span class="badge" id="statusBadge">Loading...</span>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('overview', this)">总览</button>
+      <button class="tab" onclick="switchTab('memory', this)">Memory V2 记忆</button>
+      <button class="tab" onclick="switchTab('setup', this)">零配置向导</button>
+      <button class="tab" onclick="switchTab('plugins', this)">插件与 MCP</button>
+    </div>
+
+    <section id="tab-overview" class="section active">
+      <div class="grid">
+        <div class="card"><div class="metric-label">运行模式 / 模型后端</div><div class="metric-val" id="mMode">-</div></div>
+        <div class="card"><div class="metric-label">Memory V2 常驻总览</div><div class="metric-val" id="mMemBytes">-</div><div class="bar"><div id="mMemBar" style="width:0%"></div></div></div>
+        <div class="card"><div class="metric-label">防诈尸墓碑数</div><div class="metric-val" id="mTombs">0</div></div>
+        <div class="card"><div class="metric-label">插件 / MCP 服务</div><div class="metric-val" id="mPlugMcp">0 / 0</div></div>
+      </div>
+      <div class="card">
+        <strong>快速提示</strong>
+        <p style="color:var(--muted);font-size:14px;line-height:1.6;">
+          本控制台默认仅监听 <code>127.0.0.1</code>。所有 API 密钥均为单向写入 <code>.env</code>，界面绝不回显明文。
+          如需远端访问，请通过环境变量 <code>XINGHUI_CONSOLE_TOKEN</code> 启用令牌保护。
+        </p>
+      </div>
+    </section>
+
+    <section id="tab-memory" class="section">
+      <div class="row">
+        <div class="card">
+          <strong>常驻核心总览 (memory_summary.md)</strong>
+          <pre id="memSummary">暂无记忆总览</pre>
+          <div style="margin-top:12px;">
+            <label>搜索 Rollout 历史摘要</label>
+            <input id="memSearchInput" placeholder="输入关键词回车搜索..." onkeydown="if(event.key==='Enter')searchMemory()" />
+            <button class="secondary" onclick="searchMemory()">检索</button>
+            <pre id="memSearchResult" style="display:none;margin-top:10px;"></pre>
+          </div>
+        </div>
+        <div class="card">
+          <strong>即时记忆写入 / 纠正 / 遗忘</strong>
+          <label>新增记忆笔记 (ad-hoc note)</label>
+          <input id="noteText" placeholder="例如：偏好简洁代码评审，拒绝套话" />
+          <button onclick="addNote()">写入记忆</button>
+
+          <hr style="border-color:var(--border);margin:16px 0;" />
+          <label>纠正旧记忆（旧陈述 -> 新事实）</label>
+          <input id="oldClaim" placeholder="旧陈述" />
+          <input id="newClaim" placeholder="纠正后的新事实" style="margin-top:8px;" />
+          <button class="secondary" onclick="correctMem()">纠正并写墓碑</button>
+
+          <hr style="border-color:var(--border);margin:16px 0;" />
+          <label>永久遗忘（写入防诈尸墓碑）</label>
+          <input id="forgetClaim" placeholder="要永久遗忘的内容" />
+          <button class="danger" onclick="forgetMem()">写入遗忘墓碑</button>
+
+          <div style="margin-top:14px;">
+            <strong style="font-size:13px;">当前墓碑清单</strong>
+            <pre id="tombList" style="max-height:150px;">[]</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-setup" class="section">
+      <div class="card">
+        <strong>零配置向导（保存到 active_brain.json / persona.txt / .env）</strong>
+        <div class="row">
+          <div>
+            <label>运行模式 (mode)</label>
+            <select id="cfgMode"><option value="basic">basic</option><option value="full">full</option></select>
+            <label>模型后端 (brain_backend)</label>
+            <select id="cfgBackend">
+              <option value="deepseek">deepseek</option>
+              <option value="qwen">qwen</option>
+              <option value="anthropic">anthropic</option>
+              <option value="openai">openai</option>
+              <option value="ollama">ollama</option>
+            </select>
+            <label>主人 QQ 号 (owner_qq)</label>
+            <input id="cfgOwner" type="number" />
+            <label>机器人 QQ 号 (bot_qq)</label>
+            <input id="cfgBot" type="number" />
+            <label>机器人昵称 (bot_name)</label>
+            <input id="cfgBotName" />
+          </div>
+          <div>
+            <label>OneBot API 地址 (onebot_api)</label>
+            <input id="cfgOnebot" placeholder="http://127.0.0.1:3000" />
+            <label>Webhook 监听端口 (qq_webhook_port)</label>
+            <input id="cfgPort" type="number" />
+            <label>启用插件系统 (enable_plugins)</label>
+            <select id="cfgPlugins"><option value="true">开启</option><option value="false">关闭</option></select>
+            <label>单向写入密钥（留空则保留原值，绝不回显）</label>
+            <div id="secretBadges" style="margin-bottom:6px;"></div>
+            <input id="secDeepseek" type="password" placeholder="DEEPSEEK_API_KEY (可选更新)" />
+            <input id="secOpenai" type="password" placeholder="OPENAI_API_KEY (可选更新)" style="margin-top:6px;" />
+            <input id="secOnebot" type="password" placeholder="ONEBOT_ACCESS_TOKEN (可选更新)" style="margin-top:6px;" />
+          </div>
+        </div>
+        <label>人设文本 (persona.txt)</label>
+        <textarea id="cfgPersona" placeholder="在这里写角色定位、语气和边界..."></textarea>
+        <button onclick="saveConfig()">保存配置</button>
+      </div>
+    </section>
+
+    <section id="tab-plugins" class="section">
+      <div class="row">
+        <div class="card">
+          <strong>已发现插件 (Plugin API v1.0)</strong>
+          <pre id="pluginsList">Loading...</pre>
+        </div>
+        <div class="card">
+          <strong>MCP 工具桥接状态</strong>
+          <button class="secondary" style="margin-top:6px;" onclick="loadMcp(true)">刷新 MCP 工具</button>
+          <pre id="mcpList" style="margin-top:10px;">Loading...</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 2600);
+    }
+    function switchTab(id, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      btn.classList.add('active');
+    }
+    async function api(url, opts) {
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data;
+    }
+    async function refreshAll() {
+      const st = await api('/api/status');
+      document.getElementById('statusBadge').textContent = `${st.bot_name} · ${st.mode} / ${st.backend}`;
+      document.getElementById('mMode').textContent = `${st.mode} / ${st.backend}`;
+      document.getElementById('mMemBytes').textContent = `${st.memory_v2.summary_bytes} / ${st.memory_v2.max_bytes} B`;
+      const pct = Math.min(100, Math.round((st.memory_v2.summary_bytes / Math.max(1, st.memory_v2.max_bytes)) * 100));
+      document.getElementById('mMemBar').style.width = pct + '%';
+      document.getElementById('mTombs').textContent = st.memory_v2.tombstones_count;
+      document.getElementById('mPlugMcp').textContent = `${st.plugins_count} / ${st.mcp_servers_count}`;
+
+      const mem = await api('/api/memory');
+      document.getElementById('memSummary').textContent = mem.summary || '(当前总览为空，可点击右侧写入第一条记忆)';
+      document.getElementById('tombList').textContent = JSON.stringify(mem.tombstones, null, 2);
+
+      const cfg = await api('/api/config');
+      const c = cfg.config || {};
+      document.getElementById('cfgMode').value = c.mode || 'basic';
+      document.getElementById('cfgBackend').value = c.brain_backend || 'deepseek';
+      document.getElementById('cfgOwner').value = c.owner_qq || 0;
+      document.getElementById('cfgBot').value = c.bot_qq || 0;
+      document.getElementById('cfgBotName').value = c.bot_name || '助手';
+      document.getElementById('cfgOnebot').value = c.onebot_api || 'http://127.0.0.1:3000';
+      document.getElementById('cfgPort').value = c.qq_webhook_port || 8080;
+      document.getElementById('cfgPlugins').value = String(Boolean(c.enable_plugins));
+      document.getElementById('cfgPersona').value = cfg.persona || '';
+      const badges = Object.entries(cfg.secrets_configured || {}).map(
+        ([k, ok]) => `<span class="pill ${ok ? '' : 'off'}">${k}: ${ok ? '已设' : '未设'}</span>`
+      ).join('');
+      document.getElementById('secretBadges').innerHTML = badges;
+
+      const plg = await api('/api/plugins');
+      document.getElementById('pluginsList').textContent = JSON.stringify(plg, null, 2);
+      await loadMcp(false);
+    }
+    async function loadMcp(refresh) {
+      const data = await api('/api/mcp' + (refresh ? '?refresh=1' : ''));
+      document.getElementById('mcpList').textContent = JSON.stringify(data, null, 2);
+    }
+    async function addNote() {
+      const text = document.getElementById('noteText').value.trim();
+      if (!text) return;
+      await api('/api/memory/note', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ text }) });
+      document.getElementById('noteText').value = '';
+      toast('已写入 Memory V2 笔记');
+      refreshAll();
+    }
+    async function correctMem() {
+      const old_claim = document.getElementById('oldClaim').value.trim();
+      const new_claim = document.getElementById('newClaim').value.trim();
+      if (!old_claim || !new_claim) return;
+      await api('/api/memory/correct', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ old_claim, new_claim }) });
+      document.getElementById('oldClaim').value = ''; document.getElementById('newClaim').value = '';
+      toast('已纠正记忆并写入旧陈述墓碑');
+      refreshAll();
+    }
+    async function forgetMem() {
+      const claim = document.getElementById('forgetClaim').value.trim();
+      if (!claim) return;
+      await api('/api/memory/forget', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ claim }) });
+      document.getElementById('forgetClaim').value = '';
+      toast('已写入防诈尸遗忘墓碑');
+      refreshAll();
+    }
+    async function searchMemory() {
+      const q = document.getElementById('memSearchInput').value.trim();
+      const res = await api('/api/memory/search?q=' + encodeURIComponent(q));
+      const box = document.getElementById('memSearchResult');
+      box.style.display = 'block';
+      box.textContent = JSON.stringify(res.hits, null, 2);
+    }
+    async function saveConfig() {
+      const payload = {
+        config: {
+          mode: document.getElementById('cfgMode').value,
+          brain_backend: document.getElementById('cfgBackend').value,
+          owner_qq: Number(document.getElementById('cfgOwner').value || 0),
+          bot_qq: Number(document.getElementById('cfgBot').value || 0),
+          bot_name: document.getElementById('cfgBotName').value.trim(),
+          onebot_api: document.getElementById('cfgOnebot').value.trim(),
+          qq_webhook_port: Number(document.getElementById('cfgPort').value || 8080),
+          enable_plugins: document.getElementById('cfgPlugins').value === 'true',
+        },
+        persona: document.getElementById('cfgPersona').value,
+        secrets: {
+          DEEPSEEK_API_KEY: document.getElementById('secDeepseek').value,
+          OPENAI_API_KEY: document.getElementById('secOpenai').value,
+          ONEBOT_ACCESS_TOKEN: document.getElementById('secOnebot').value,
+        }
+      };
+      await api('/api/config', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      document.getElementById('secDeepseek').value = '';
+      document.getElementById('secOpenai').value = '';
+      document.getElementById('secOnebot').value = '';
+      toast('配置已安全保存');
+      refreshAll();
+    }
+    refreshAll().catch(err => toast('加载失败: ' + err.message));
+  </script>
+</body>
+</html>

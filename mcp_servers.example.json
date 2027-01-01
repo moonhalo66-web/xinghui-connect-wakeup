@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "demo_http_mcp": {
+      "enabled": false,
+      "transport": "http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "timeout_sec": 15
+    },
+    "demo_stdio_mcp": {
+      "enabled": false,
+      "transport": "stdio",
+      "command": ["python", "-m", "your_mcp_server"],
+      "timeout_sec": 15
+    }
+  }
+}

@@ -1,6 +1,7 @@
 # 运行时密钥与本地配置
 .env
 active_brain.json
+mcp_servers.json
 self-memory/shadow-plugin/config.json
 self-memory/persona.md
 

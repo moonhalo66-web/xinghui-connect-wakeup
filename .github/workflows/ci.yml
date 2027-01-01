@@ -43,7 +43,7 @@ jobs:
 
       - name: Syntax check core & plugin modules
         run: |
-          python -m py_compile xinghui_qq_bot.py xinghui_cli.py xh_config.py gateway/protocol.py gateway/http_app.py gateway/plugins_hook.py plugin_api.py plugin_manager.py memory_v2.py log_sentinel.py plugins/builtin_ping.py plugins/examples/webhook_channel_example.py
+          python -m py_compile xinghui_qq_bot.py xinghui_cli.py web_console.py mcp_bridge.py xh_config.py gateway/protocol.py gateway/http_app.py gateway/plugins_hook.py plugin_api.py plugin_manager.py memory_v2.py log_sentinel.py plugins/builtin_ping.py plugins/builtin_mcp.py plugins/examples/webhook_channel_example.py
 
       - name: Run offline unit & integration tests
         env:

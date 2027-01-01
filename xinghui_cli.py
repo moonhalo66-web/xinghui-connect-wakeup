@@ -12,7 +12,7 @@ from pathlib import Path
 import plugin_manager
 import xh_config as xc
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ROOT = Path(__file__).resolve().parent
 
 
@@ -71,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Start the QQ OneBot v11 gateway")
     p_run.set_defaults(func=lambda _: _run_script("xinghui_qq_bot.py"))
+
+    p_con = sub.add_parser("console", help="Start the Zero-Config Web & Memory V2 Visual Console")
+    p_con.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    p_con.add_argument("--port", type=int, default=8109, help="Bind port (default: 8109)")
+    p_con.set_defaults(func=lambda a: _run_script("web_console.py", ["--host", a.host, "--port", str(a.port)]))
 
     p_check = sub.add_parser("check", help="Offline configuration and import check")
     p_check.set_defaults(func=lambda _: _run_script("setup_local.py", ["check"]))

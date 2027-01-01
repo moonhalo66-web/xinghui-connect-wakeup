@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-02
+
+### Added
+- **Zero-Config Web & Memory V2 Visual Console (`web_console.py`, `console_web/index.html`)**: Browser-based setup wizard with write-only secret handling (`.env`), live Memory V2 summary byte budget bar, search, ad-hoc note, correction, and anti-resurrection tombstone management, plus optional `XINGHUI_CONSOLE_TOKEN` auth and `xinghui console` / Docker `--profile console` support.
+- **MCP (Model Context Protocol) Tool Bridge (`mcp_bridge.py`, `plugins/builtin_mcp.py`)**: Standard MCP JSON-RPC 2.0 client (HTTP & stdio), tool discovery (`/mcp`), owner-only `/tool` execution, OpenAI tool schema export, `mcp_servers.example.json`, and `docs/mcp.md`.
+- **Test Coverage**: Added `tests/test_console_and_mcp.py` covering Web Console APIs, secret write-only guarantees, Memory V2 visual mutations, optional token auth, and MCP JSON-RPC discovery/execution/guards.
+
 ## [1.1.0] - 2027-01-02
 
 ### Added
