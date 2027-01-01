@@ -63,6 +63,19 @@ def _mcp_tools_enabled() -> bool:
     return os.getenv("XINGHUI_ENABLE_MCP_TOOLS", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _run_coro_sync(coro):
+    """Run an async coroutine safely whether or not an event loop is already running."""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
 def complete(opts, messages, timeout):
     if opts["name"] == "harness":
         import harness_bridge
@@ -100,7 +113,7 @@ def complete(opts, messages, timeout):
                 ans, _ = await run_openai_tool_loop(_call_llm, messages, reg)
                 return ans
 
-            mcp_ans = asyncio.run(_run_with_mcp())
+            mcp_ans = _run_coro_sync(_run_with_mcp())
             if mcp_ans:
                 return mcp_ans
 

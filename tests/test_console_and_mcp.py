@@ -198,6 +198,22 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("200Hz", res["combined_context"])
         self.assertNotIn("波浪号", res["combined_context"])
 
+    async def test_bugfix_guards_invalid_port_and_reentrant_loop(self):
+        import openai_brain_adapter as oba
+
+        async def _double(x: int) -> int:
+            return x * 2
+
+        # Called inside a running event loop -> must not raise RuntimeError
+        self.assertEqual(oba._run_coro_sync(_double(21)), 42)
+
+        app = web_console.create_console_app()
+        async with TestClient(TestServer(app)) as client:
+            bad_port = await client.post("/api/config", json={"config": {"qq_webhook_port": 99999}})
+            self.assertEqual(bad_port.status, 400)
+            bad_int = await client.post("/api/config", json={"config": {"owner_qq": "not-a-number"}})
+            self.assertEqual(bad_int.status, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

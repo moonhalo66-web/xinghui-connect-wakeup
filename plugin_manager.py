@@ -112,13 +112,20 @@ class PluginManager:
         self._plugins.sort(key=lambda p: (p.meta.priority, p.meta.name))
 
     def _discover_module_plugins(self, file_path: Path) -> list[BasePlugin]:
-        module_name = f"xinghui_plugin_{file_path.stem}_{abs(hash(str(file_path.resolve())))}"
+        import hashlib
+
+        digest = hashlib.sha1(str(file_path.resolve()).encode("utf-8")).hexdigest()[:10]
+        module_name = f"xinghui_plugin_{file_path.stem}_{digest}"
         spec = importlib.util.spec_from_file_location(module_name, file_path)
         if spec is None or spec.loader is None:
             return []
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            sys.modules.pop(module_name, None)
+            raise
 
         found: list[BasePlugin] = []
         factory = getattr(module, "create_plugin", None)
@@ -139,6 +146,41 @@ class PluginManager:
             ):
                 found.append(cls())
         return found
+
+    def inspect_directory(self, *, allow_list: list[str] | None = None) -> list[dict[str, Any]]:
+        """Side-effect-free plugin inventory discovery (does not invoke `on_load`)."""
+        if not self.plugins_dir.is_dir():
+            return []
+        discovered_all: list[BasePlugin] = []
+        seen: set[str] = set()
+        for py_file in sorted(self.plugins_dir.glob("*.py")):
+            if py_file.name.startswith("_"):
+                continue
+            try:
+                plugins = self._discover_module_plugins(py_file)
+            except Exception:
+                continue
+            for p in plugins:
+                meta = getattr(p, "meta", None)
+                if not isinstance(meta, PluginMeta) or not meta.name or meta.name in seen:
+                    continue
+                if allow_list and meta.name not in allow_list:
+                    continue
+                seen.add(meta.name)
+                discovered_all.append(p)
+        discovered_all.sort(key=lambda p: (p.meta.priority, p.meta.name))
+        return [
+            {
+                "name": p.meta.name,
+                "version": p.meta.version,
+                "description": p.meta.description,
+                "api_version": p.meta.api_version,
+                "priority": p.meta.priority,
+                "commands": list(p.meta.commands),
+                "kind": "channel" if isinstance(p, ChannelPlugin) else "extension",
+            }
+            for p in discovered_all
+        ]
 
     async def load_from_directory(
         self,

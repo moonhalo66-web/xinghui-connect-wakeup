@@ -38,9 +38,7 @@ def _cmd_version(args: argparse.Namespace) -> int:
 def _cmd_plugins(args: argparse.Namespace) -> int:
     cfg = xc.config(required=False)
     pm = plugin_manager.PluginManager(plugins_dir=Path(args.dir) if args.dir else None)
-    asyncio.run(pm.load_from_directory(cfg))
-    items = pm.list_plugins()
-    asyncio.run(pm.shutdown())
+    items = pm.inspect_directory()
     if args.json:
         print(json.dumps({"enabled": plugin_manager.plugins_enabled(cfg), "plugins": items}, ensure_ascii=False, indent=2))
         return 0

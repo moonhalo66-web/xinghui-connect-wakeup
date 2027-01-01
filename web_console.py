@@ -112,10 +112,7 @@ async def handle_status(request: web.Request) -> web.Response:
     cfg = xc.config(required=False)
     summary_text = memory_v2.load_summary_text()
     tombstones = memory_v2.load_tombstones()
-    pm = plugin_manager.PluginManager()
-    await pm.load_from_directory(cfg)
-    plugins = pm.list_plugins()
-    await pm.shutdown()
+    plugins = plugin_manager.PluginManager().inspect_directory()
     mcp_reg = McpToolRegistry.from_config()
     return web.json_response(
         {
@@ -166,7 +163,18 @@ async def handle_post_config(request: web.Request) -> web.Response:
                 continue
             val = updates[field]
             if field in ("owner_qq", "bot_qq", "qq_webhook_port"):
-                val = int(val)
+                try:
+                    val = int(val)
+                except (TypeError, ValueError):
+                    raise web.HTTPBadRequest(
+                        text=json.dumps({"ok": False, "error": f"{field} must be an integer"}),
+                        content_type="application/json",
+                    ) from None
+                if field == "qq_webhook_port" and not (1 <= val <= 65535):
+                    raise web.HTTPBadRequest(
+                        text=json.dumps({"ok": False, "error": "qq_webhook_port must be between 1 and 65535"}),
+                        content_type="application/json",
+                    )
             elif field in ("enable_plugins", "enable_memory", "enable_proactive"):
                 val = bool(val)
             cfg[field] = val
@@ -254,10 +262,7 @@ async def handle_memory_search(request: web.Request) -> web.Response:
 async def handle_plugins(request: web.Request) -> web.Response:
     _check_console_auth(request)
     cfg = xc.config(required=False)
-    pm = plugin_manager.PluginManager()
-    await pm.load_from_directory(cfg)
-    items = pm.list_plugins()
-    await pm.shutdown()
+    items = plugin_manager.PluginManager().inspect_directory()
     return web.json_response({"ok": True, "enabled": plugin_manager.plugins_enabled(cfg), "plugins": items})
 
 
