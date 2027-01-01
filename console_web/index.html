@@ -6,138 +6,423 @@
   <title>XingHui Console · 零配置引导与 Memory V2 可视化面板</title>
   <style>
     :root {
-      --bg: #0b1020;
-      --panel: rgba(20, 27, 48, 0.85);
-      --border: rgba(148, 163, 184, 0.18);
-      --text: #e2e8f0;
-      --muted: #94a3b8;
+      --bg-0: #060913;
+      --bg-1: #0c1222;
+      --surface: rgba(17, 24, 42, 0.72);
+      --surface-hover: rgba(24, 34, 58, 0.86);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f1f5f9;
+      --text-soft: #cbd5e1;
+      --muted: #8b9bb4;
       --accent: #38bdf8;
+      --accent-2: #818cf8;
       --ok: #34d399;
       --warn: #fbbf24;
-      --danger: #f87171;
+      --danger: #fb7185;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     }
+
     * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
     body {
-      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top right, #172554, var(--bg) 55%);
-      color: var(--text); min-height: 100vh; padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg-0);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1120px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
-    h1 { margin: 0; font-size: 22px; letter-spacing: 0.3px; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid rgba(56,189,248,0.35); }
-    .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
-    .tab { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; font-size: 14px; }
-    .tab.active { color: var(--text); border-color: var(--accent); background: rgba(56,189,248,0.14); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; backdrop-filter: blur(10px); }
-    .metric-label { font-size: 12px; color: var(--muted); }
-    .metric-val { font-size: 22px; font-weight: 600; margin-top: 6px; }
-    .section { display: none; }
-    .section.active { display: block; }
-    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+
+    /* Ambient deep-space mesh + subtle grid */
+    .bg-ambient {
+      position: fixed; inset: 0; z-index: -2; pointer-events: none;
+      background:
+        radial-gradient(900px 520px at 85% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
+        radial-gradient(760px 460px at 10% 10%, rgba(129, 140, 248, 0.14), transparent 58%),
+        radial-gradient(640px 420px at 50% 100%, rgba(52, 211, 153, 0.08), transparent 65%),
+        var(--bg-0);
+    }
+    .bg-grid {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 35%, transparent 100%);
+    }
+
+    .container { max-width: 1160px; margin: 0 auto; padding: 28px 22px 56px; }
+
+    /* Header */
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 16px; margin-bottom: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #051120;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255,255,255,0.45);
+    }
+    h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-top: 3px; }
+
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 500;
+      background: rgba(15, 23, 42, 0.78); border: 1px solid var(--border-strong);
+      color: var(--text-soft); backdrop-filter: blur(12px);
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+      animation: pulse 2.2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+      70% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+
+    /* Sliding Segmented Tabs */
+    .tabs-wrap {
+      position: relative; display: inline-flex; gap: 4px; padding: 5px;
+      border-radius: 14px; background: rgba(15, 23, 42, 0.76);
+      border: 1px solid var(--border); backdrop-filter: blur(14px);
+      margin-bottom: 22px; max-width: 100%; overflow-x: auto;
+    }
+    .tab-indicator {
+      position: absolute; top: 5px; left: 5px; height: calc(100% - 10px);
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(129, 140, 248, 0.22));
+      border: 1px solid rgba(56, 189, 248, 0.36);
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.14);
+      transition: transform 0.34s var(--ease-out), width 0.34s var(--ease-out);
+      pointer-events: none; z-index: 0;
+    }
+    .tab {
+      position: relative; z-index: 1; padding: 9px 18px; border-radius: 10px;
+      border: none; background: transparent; color: var(--muted);
+      font-size: 13.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      transition: color 0.22s var(--ease-out), transform 0.18s var(--ease-spring);
+    }
+    .tab:hover { color: var(--text); }
+    .tab:active { transform: scale(0.96); }
+    .tab.active { color: #fff; font-weight: 600; }
+
+    /* Sections with smooth entrance */
+    .section { display: none; opacity: 0; transform: translateY(8px); }
+    .section.active {
+      display: block;
+      animation: sectionIn 0.34s var(--ease-out) forwards;
+    }
+    @keyframes sectionIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Cards with subtle spotlight hover */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .row { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+    .row-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 820px) { .row, .row-equal { grid-template-columns: 1fr; } }
+
+    .card {
+      position: relative; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: border-color 0.25s var(--ease-out), transform 0.25s var(--ease-out), background 0.25s var(--ease-out);
+    }
+    .card:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+    .card-title {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 15px; font-weight: 600; margin-bottom: 14px; color: var(--text);
+    }
+    .metric-label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+    .metric-val {
+      font-size: 24px; font-weight: 700; margin-top: 8px;
+      font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+    }
+    .metric-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+    /* Progress bar */
+    .bar { height: 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.14); overflow: hidden; margin-top: 10px; }
+    .bar > div {
+      height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, var(--ok), var(--accent));
+      transition: width 0.55s var(--ease-out), background 0.3s;
+    }
+
+    /* Inputs & Form controls */
+    label { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 12px 0 5px; }
     input, select, textarea {
-      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.9); color: var(--text); font-size: 14px;
+      width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: rgba(9, 14, 28, 0.88);
+      color: var(--text); font-size: 13.5px; outline: none;
+      transition: border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), background 0.2s;
     }
-    textarea { min-height: 110px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    button {
-      padding: 9px 16px; border-radius: 8px; border: none; background: var(--accent); color: #082f49;
-      font-weight: 600; cursor: pointer; font-size: 14px; margin-top: 12px;
+    input:hover, select:hover, textarea:hover { border-color: var(--border-strong); }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+      background: rgba(12, 19, 36, 0.96);
     }
-    button.secondary { background: rgba(148,163,184,0.2); color: var(--text); }
-    button.danger { background: rgba(248,113,113,0.22); color: var(--danger); border: 1px solid rgba(248,113,113,0.4); }
-    .bar { height: 8px; border-radius: 999px; background: rgba(148,163,184,0.18); overflow: hidden; margin-top: 8px; }
-    .bar > div { height: 100%; background: linear-gradient(90deg, var(--ok), var(--accent)); transition: width .25s; }
-    pre {
-      white-space: pre-wrap; word-break: break-word; background: rgba(2, 6, 23, 0.72);
-      border: 1px solid var(--border); border-radius: 10px; padding: 14px; font-size: 13px; max-height: 360px; overflow: auto;
+    textarea { min-height: 124px; resize: vertical; line-height: 1.6; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* Silky Buttons with spring press + shimmer + loading spinner */
+    .btn {
+      position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 18px; border-radius: 10px; border: 1px solid transparent;
+      font-size: 13.5px; font-weight: 600; cursor: pointer; overflow: hidden;
+      transition: transform 0.22s var(--ease-spring), box-shadow 0.25s var(--ease-out), background 0.22s, border-color 0.22s, opacity 0.2s;
+      user-select: none; margin-top: 12px;
     }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
-    .toast { position: fixed; bottom: 20px; right: 20px; padding: 10px 16px; border-radius: 10px; background: #0f172a; border: 1px solid var(--accent); display: none; }
-    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; margin-right: 6px; background: rgba(52,211,153,0.16); color: var(--ok); }
-    .pill.off { background: rgba(148,163,184,0.16); color: var(--muted); }
+    .btn:hover:not(:disabled) { transform: translateY(-1.5px); }
+    .btn:active:not(:disabled) { transform: translateY(0) scale(0.96); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #38bdf8, #60a5fa);
+      color: #041322;
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.26), inset 0 1px 0 rgba(255,255,255,0.45);
+    }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 10px 26px rgba(56, 189, 248, 0.38); }
+
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.12); color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover:not(:disabled) { background: rgba(148, 163, 184, 0.2); border-color: rgba(148, 163, 184, 0.42); }
+
+    .btn-danger {
+      background: rgba(251, 113, 133, 0.14); color: var(--danger);
+      border-color: rgba(251, 113, 133, 0.35);
+    }
+    .btn-danger:hover:not(:disabled) { background: rgba(251, 113, 133, 0.24); border-color: rgba(251, 113, 133, 0.58); }
+
+    .btn-sm { padding: 6px 12px; font-size: 12.5px; margin-top: 0; border-radius: 8px; }
+
+    .spinner {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid currentColor; border-top-color: transparent;
+      animation: spin 0.65s linear infinite; display: none;
+    }
+    .btn.loading .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Native-feel Toggle Switch */
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-radius: 10px; margin-top: 12px;
+      background: rgba(9, 14, 28, 0.72); border: 1px solid var(--border);
+    }
+    .switch {
+      position: relative; width: 44px; height: 24px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28); border: none; cursor: pointer;
+      transition: background 0.26s var(--ease-out); padding: 0; flex-shrink: 0;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+      border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      transition: transform 0.28s var(--ease-spring);
+    }
+    .switch[aria-checked="true"] { background: linear-gradient(135deg, var(--accent), var(--ok)); }
+    .switch[aria-checked="true"]::after { transform: translateX(20px); }
+
+    /* Rich Lists & Code viewer */
+    pre.code-box {
+      white-space: pre-wrap; word-break: break-word;
+      background: rgba(5, 9, 20, 0.76); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px; font-size: 13px; line-height: 1.65;
+      max-height: 380px; overflow: auto; color: var(--text-soft);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      margin: 0;
+    }
+    .item-list { display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow: auto; }
+    .item-card {
+      padding: 12px 14px; border-radius: 12px; background: rgba(9, 14, 28, 0.74);
+      border: 1px solid var(--border); transition: border-color 0.2s, transform 0.2s var(--ease-out);
+    }
+    .item-card:hover { border-color: var(--border-strong); transform: translateX(2px); }
+    .item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .item-name { font-weight: 600; font-size: 13.5px; color: var(--text); }
+    .item-desc { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+    .empty-state {
+      text-align: center; padding: 24px 14px; border-radius: 12px;
+      border: 1px dashed var(--border-strong); color: var(--muted); font-size: 13px;
+    }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+      background: rgba(52, 211, 153, 0.14); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.28);
+      margin: 2px 4px 2px 0;
+    }
+    .pill.off { background: rgba(148, 163, 184, 0.12); color: var(--muted); border-color: var(--border); }
+    .pill.cmd { background: rgba(56, 189, 248, 0.14); color: var(--accent); border-color: rgba(56, 189, 248, 0.28); font-family: monospace; }
+    .pill.danger { background: rgba(251, 113, 133, 0.14); color: var(--danger); border-color: rgba(251, 113, 133, 0.3); }
+
+    .divider { height: 1px; background: var(--border); margin: 16px 0; border: none; }
+    .inline-group { display: flex; gap: 8px; align-items: center; }
+    .inline-group input { flex: 1; }
+    .inline-group .btn { margin-top: 0; }
+
+    /* Animated Toast */
+    .toast-stack { position: fixed; bottom: 24px; right: 24px; z-index: 99; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+    .toast {
+      pointer-events: auto; min-width: 240px; max-width: 360px;
+      padding: 12px 16px; border-radius: 12px; font-size: 13.5px; font-weight: 500;
+      background: rgba(12, 19, 36, 0.94); border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45); backdrop-filter: blur(16px);
+      display: flex; align-items: center; gap: 10px;
+      animation: toastIn 0.32s var(--ease-spring) forwards;
+    }
+    .toast.err { border-color: rgba(251, 113, 133, 0.55); color: #fecdd3; }
+    .toast.out { animation: toastOut 0.24s var(--ease-out) forwards; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(14px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes toastOut { to { opacity: 0; transform: translateY(8px) scale(0.96); } }
   </style>
 </head>
 <body>
+  <div class="bg-ambient"></div>
+  <div class="bg-grid"></div>
+
   <div class="container">
     <header>
-      <div>
-        <h1>XingHui Console</h1>
-        <div style="color:var(--muted);font-size:13px;margin-top:4px;">零配置向导 · Memory V2 可视化记忆面板 · Plugin &amp; MCP 管理台</div>
+      <div class="brand">
+        <div class="logo">XH</div>
+        <div>
+          <h1>XingHui Console</h1>
+          <div class="subtitle">零配置引导 · Memory V2 可视化记忆面板 · Plugin &amp; MCP 管理台</div>
+        </div>
       </div>
-      <span class="badge" id="statusBadge">Loading...</span>
+      <div class="header-right">
+        <div class="status-pill"><span class="dot"></span><span id="statusBadge">Connecting...</span></div>
+        <button class="btn btn-secondary btn-sm" id="btnRefreshAll" onclick="withBtn(this, refreshAll, '已刷新实时状态')">
+          <span class="spinner"></span><span>刷新</span>
+        </button>
+      </div>
     </header>
 
-    <div class="tabs">
-      <button class="tab active" onclick="switchTab('overview', this)">总览</button>
-      <button class="tab" onclick="switchTab('memory', this)">Memory V2 记忆</button>
-      <button class="tab" onclick="switchTab('setup', this)">零配置向导</button>
-      <button class="tab" onclick="switchTab('plugins', this)">插件与 MCP</button>
-    </div>
+    <nav class="tabs-wrap" id="tabsWrap">
+      <div class="tab-indicator" id="tabIndicator"></div>
+      <button class="tab active" data-tab="overview" onclick="switchTab('overview', this)">总览面板</button>
+      <button class="tab" data-tab="memory" onclick="switchTab('memory', this)">Memory V2 记忆</button>
+      <button class="tab" data-tab="setup" onclick="switchTab('setup', this)">零配置向导</button>
+      <button class="tab" data-tab="plugins" onclick="switchTab('plugins', this)">插件与 MCP</button>
+    </nav>
 
+    <!-- Overview -->
     <section id="tab-overview" class="section active">
       <div class="grid">
-        <div class="card"><div class="metric-label">运行模式 / 模型后端</div><div class="metric-val" id="mMode">-</div></div>
-        <div class="card"><div class="metric-label">Memory V2 常驻总览</div><div class="metric-val" id="mMemBytes">-</div><div class="bar"><div id="mMemBar" style="width:0%"></div></div></div>
-        <div class="card"><div class="metric-label">防诈尸墓碑数</div><div class="metric-val" id="mTombs">0</div></div>
-        <div class="card"><div class="metric-label">插件 / MCP 服务</div><div class="metric-val" id="mPlugMcp">0 / 0</div></div>
+        <div class="card">
+          <div class="metric-label">运行模式 / 模型后端</div>
+          <div class="metric-val" id="mMode">-</div>
+          <div class="metric-sub" id="mBotName">正在同步配置...</div>
+        </div>
+        <div class="card">
+          <div class="metric-label">Memory V2 常驻总览预算</div>
+          <div class="metric-val" id="mMemBytes">-</div>
+          <div class="bar"><div id="mMemBar" style="width:0%"></div></div>
+          <div class="metric-sub" id="mMemPct">0% 已使用</div>
+        </div>
+        <div class="card">
+          <div class="metric-label">防诈尸遗忘墓碑</div>
+          <div class="metric-val" id="mTombs">0</div>
+          <div class="metric-sub">已遗忘旧事实永久拦截</div>
+        </div>
+        <div class="card">
+          <div class="metric-label">扩展插件 / MCP 服务</div>
+          <div class="metric-val" id="mPlugMcp">0 / 0</div>
+          <div class="metric-sub" id="mPlugState">插件状态检查中</div>
+        </div>
       </div>
+
       <div class="card">
-        <strong>快速提示</strong>
-        <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-          本控制台默认仅监听 <code>127.0.0.1</code>。所有 API 密钥均为单向写入 <code>.env</code>，界面绝不回显明文。
-          如需远端访问，请通过环境变量 <code>XINGHUI_CONSOLE_TOKEN</code> 启用令牌保护。
+        <div class="card-title"><span>安全边界与快捷说明</span><span class="pill">Loopback-First</span></div>
+        <p style="color:var(--muted);font-size:13.5px;line-height:1.75;margin:0;">
+          控制台默认仅绑定 <code>127.0.0.1</code>。所有 API 密钥均为<strong>单向写入</strong> <code>.env</code>，接口与界面绝不回显明文。
+          容器或局域网部署时请设置 <code>XINGHUI_CONSOLE_TOKEN</code> 启用令牌保护。支持在「零配置向导」中按 <code>Ctrl+S</code> 快速保存。
         </p>
       </div>
     </section>
 
+    <!-- Memory V2 -->
     <section id="tab-memory" class="section">
       <div class="row">
         <div class="card">
-          <strong>常驻核心总览 (memory_summary.md)</strong>
-          <pre id="memSummary">暂无记忆总览</pre>
-          <div style="margin-top:12px;">
-            <label>搜索 Rollout 历史摘要</label>
-            <input id="memSearchInput" placeholder="输入关键词回车搜索..." onkeydown="if(event.key==='Enter')searchMemory()" />
-            <button class="secondary" onclick="searchMemory()">检索</button>
-            <pre id="memSearchResult" style="display:none;margin-top:10px;"></pre>
+          <div class="card-title">
+            <span>常驻核心总览 (memory_summary.md)</span>
+            <button class="btn btn-secondary btn-sm" onclick="copySummary()">复制全文</button>
           </div>
+          <pre class="code-box" id="memSummary">暂无记忆总览</pre>
+
+          <hr class="divider" />
+          <label for="memSearchInput">检索 Rollout 历史摘要（支持中文双语 2-gram）</label>
+          <div class="inline-group">
+            <input id="memSearchInput" placeholder="输入关键词回车检索..." onkeydown="if(event.key==='Enter')searchMemory()" />
+            <button class="btn btn-secondary" id="btnSearchMem" onclick="withBtn(this, searchMemory)">
+              <span class="spinner"></span><span>检索</span>
+            </button>
+          </div>
+          <div id="memSearchResult" class="item-list" style="margin-top:12px;display:none;"></div>
         </div>
+
         <div class="card">
-          <strong>即时记忆写入 / 纠正 / 遗忘</strong>
-          <label>新增记忆笔记 (ad-hoc note)</label>
-          <input id="noteText" placeholder="例如：偏好简洁代码评审，拒绝套话" />
-          <button onclick="addNote()">写入记忆</button>
+          <div class="card-title"><span>记忆写入 / 纠正 / 墓碑防诈尸</span></div>
 
-          <hr style="border-color:var(--border);margin:16px 0;" />
-          <label>纠正旧记忆（旧陈述 -> 新事实）</label>
-          <input id="oldClaim" placeholder="旧陈述" />
-          <input id="newClaim" placeholder="纠正后的新事实" style="margin-top:8px;" />
-          <button class="secondary" onclick="correctMem()">纠正并写墓碑</button>
-
-          <hr style="border-color:var(--border);margin:16px 0;" />
-          <label>永久遗忘（写入防诈尸墓碑）</label>
-          <input id="forgetClaim" placeholder="要永久遗忘的内容" />
-          <button class="danger" onclick="forgetMem()">写入遗忘墓碑</button>
-
-          <div style="margin-top:14px;">
-            <strong style="font-size:13px;">当前墓碑清单</strong>
-            <pre id="tombList" style="max-height:150px;">[]</pre>
+          <label for="noteText">新增显式记忆笔记 (ad-hoc note)</label>
+          <div class="inline-group">
+            <input id="noteText" placeholder="例如：代码评审直接挑刺，拒绝客套" onkeydown="if(event.key==='Enter')document.getElementById('btnAddNote').click()" />
+            <button class="btn btn-primary" id="btnAddNote" onclick="withBtn(this, addNote)">
+              <span class="spinner"></span><span>写入</span>
+            </button>
           </div>
+
+          <hr class="divider" />
+          <label for="oldClaim">纠正旧记忆（旧陈述自动进墓碑 + 新事实生效）</label>
+          <input id="oldClaim" placeholder="要废弃的旧陈述" />
+          <input id="newClaim" placeholder="纠正后的新事实" style="margin-top:8px;" />
+          <button class="btn btn-secondary" onclick="withBtn(this, correctMem)">
+            <span class="spinner"></span><span>纠正并写入墓碑</span>
+          </button>
+
+          <hr class="divider" />
+          <label for="forgetClaim">永久遗忘（写入防诈尸墓碑表）</label>
+          <div class="inline-group">
+            <input id="forgetClaim" placeholder="输入要永久遗忘的内容" />
+            <button class="btn btn-danger" onclick="withBtn(this, forgetMem)">
+              <span class="spinner"></span><span>遗忘</span>
+            </button>
+          </div>
+
+          <hr class="divider" />
+          <div class="card-title" style="margin-bottom:10px;font-size:13.5px;">
+            <span>当前防诈尸墓碑清单</span>
+            <span class="pill danger" id="tombCountBadge">0 条</span>
+          </div>
+          <div class="item-list" id="tombList" style="max-height:190px;"></div>
         </div>
       </div>
     </section>
 
+    <!-- Zero-Config Setup -->
     <section id="tab-setup" class="section">
       <div class="card">
-        <strong>零配置向导（保存到 active_brain.json / persona.txt / .env）</strong>
-        <div class="row">
+        <div class="card-title">
+          <span>零配置向导</span>
+          <span style="font-size:12px;color:var(--muted);">同步写入 active_brain.json / persona.txt / .env</span>
+        </div>
+        <div class="row-equal">
           <div>
-            <label>运行模式 (mode)</label>
-            <select id="cfgMode"><option value="basic">basic</option><option value="full">full</option></select>
-            <label>模型后端 (brain_backend)</label>
+            <label for="cfgMode">运行模式 (mode)</label>
+            <select id="cfgMode"><option value="basic">basic（轻量文字网关）</option><option value="full">full（完整本地生态）</option></select>
+
+            <label for="cfgBackend">模型后端 (brain_backend)</label>
             <select id="cfgBackend">
               <option value="deepseek">deepseek</option>
               <option value="qwen">qwen</option>
@@ -145,80 +430,244 @@
               <option value="openai">openai</option>
               <option value="ollama">ollama</option>
             </select>
-            <label>主人 QQ 号 (owner_qq)</label>
+
+            <label for="cfgOwner">主人 QQ 号 (owner_qq)</label>
             <input id="cfgOwner" type="number" />
-            <label>机器人 QQ 号 (bot_qq)</label>
+
+            <label for="cfgBot">机器人 QQ 号 (bot_qq)</label>
             <input id="cfgBot" type="number" />
-            <label>机器人昵称 (bot_name)</label>
+
+            <label for="cfgBotName">机器人昵称 (bot_name)</label>
             <input id="cfgBotName" />
           </div>
+
           <div>
-            <label>OneBot API 地址 (onebot_api)</label>
+            <label for="cfgOnebot">OneBot API 地址 (onebot_api)</label>
             <input id="cfgOnebot" placeholder="http://127.0.0.1:3000" />
-            <label>Webhook 监听端口 (qq_webhook_port)</label>
+
+            <label for="cfgPort">Webhook 监听端口 (qq_webhook_port)</label>
             <input id="cfgPort" type="number" />
-            <label>启用插件系统 (enable_plugins)</label>
-            <select id="cfgPlugins"><option value="true">开启</option><option value="false">关闭</option></select>
-            <label>单向写入密钥（留空则保留原值，绝不回显）</label>
-            <div id="secretBadges" style="margin-bottom:6px;"></div>
-            <input id="secDeepseek" type="password" placeholder="DEEPSEEK_API_KEY (可选更新)" />
-            <input id="secOpenai" type="password" placeholder="OPENAI_API_KEY (可选更新)" style="margin-top:6px;" />
-            <input id="secOnebot" type="password" placeholder="ONEBOT_ACCESS_TOKEN (可选更新)" style="margin-top:6px;" />
+
+            <div class="switch-row">
+              <div>
+                <div style="font-size:13.5px;font-weight:500;">启用插件系统 (Plugin API v1.0)</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">自动发现 plugins/ 中的命令、钩子与 MCP 插件</div>
+              </div>
+              <button type="button" class="switch" id="cfgPluginsSwitch" role="switch" aria-checked="false" onclick="toggleSwitch(this)"></button>
+            </div>
+
+            <label>单向写入密钥（留空保留原值，绝不回显明文）</label>
+            <div id="secretBadges" style="margin-bottom:8px;"></div>
+            <input id="secDeepseek" type="password" placeholder="DEEPSEEK_API_KEY (留空不改)" />
+            <input id="secOpenai" type="password" placeholder="OPENAI_API_KEY (留空不改)" style="margin-top:8px;" />
+            <input id="secOnebot" type="password" placeholder="ONEBOT_ACCESS_TOKEN (留空不改)" style="margin-top:8px;" />
           </div>
         </div>
-        <label>人设文本 (persona.txt)</label>
-        <textarea id="cfgPersona" placeholder="在这里写角色定位、语气和边界..."></textarea>
-        <button onclick="saveConfig()">保存配置</button>
+
+        <label for="cfgPersona">角色人设 (persona.txt)</label>
+        <textarea id="cfgPersona" placeholder="在这里写角色定位、语气风格和安全边界..."></textarea>
+
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-primary" id="btnSaveCfg" onclick="withBtn(this, saveConfig)">
+            <span class="spinner"></span><span>保存配置 (Ctrl+S)</span>
+          </button>
+        </div>
       </div>
     </section>
 
+    <!-- Plugins & MCP -->
     <section id="tab-plugins" class="section">
-      <div class="row">
+      <div class="row-equal">
         <div class="card">
-          <strong>已发现插件 (Plugin API v1.0)</strong>
-          <pre id="pluginsList">Loading...</pre>
+          <div class="card-title">
+            <span>已发现插件 (Plugin API v1.0)</span>
+            <span class="pill" id="plugEnabledBadge">-</span>
+          </div>
+          <div class="item-list" id="pluginsList"></div>
         </div>
+
         <div class="card">
-          <strong>MCP 工具桥接状态</strong>
-          <button class="secondary" style="margin-top:6px;" onclick="loadMcp(true)">刷新 MCP 工具</button>
-          <pre id="mcpList" style="margin-top:10px;">Loading...</pre>
+          <div class="card-title">
+            <span>MCP 工具桥接状态 (JSON-RPC 2.0)</span>
+            <button class="btn btn-secondary btn-sm" onclick="withBtn(this, () => loadMcp(true), '已刷新 MCP 工具清单')">
+              <span class="spinner"></span><span>刷新工具</span>
+            </button>
+          </div>
+          <div class="item-list" id="mcpList"></div>
         </div>
       </div>
     </section>
   </div>
-  <div class="toast" id="toast"></div>
+
+  <div class="toast-stack" id="toastStack"></div>
 
   <script>
-    function toast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg; el.style.display = 'block';
-      setTimeout(() => el.style.display = 'none', 2600);
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
+
+    function toast(msg, isErr = false) {
+      const stack = document.getElementById('toastStack');
+      const el = document.createElement('div');
+      el.className = 'toast' + (isErr ? ' err' : '');
+      el.innerHTML = `<span>${isErr ? '✕' : '✓'}</span><span>${esc(msg)}</span>`;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('out');
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    async function withBtn(btn, fn, successToast) {
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      btn.classList.add('loading');
+      try {
+        await fn();
+        if (successToast) toast(successToast);
+      } catch (err) {
+        toast(err.message || '操作失败', true);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('loading');
+      }
+    }
+
+    function moveIndicator(btn) {
+      const ind = document.getElementById('tabIndicator');
+      if (!btn || !ind) return;
+      ind.style.width = btn.offsetWidth + 'px';
+      ind.style.transform = `translateX(${btn.offsetLeft - 5}px)`;
+    }
+
     function switchTab(id, btn) {
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      document.getElementById('tab-' + id).classList.add('active');
-      btn.classList.add('active');
+      const target = document.getElementById('tab-' + id);
+      if (target) target.classList.add('active');
+      if (btn) { btn.classList.add('active'); moveIndicator(btn); }
     }
+
+    function toggleSwitch(el) {
+      const cur = el.getAttribute('aria-checked') === 'true';
+      el.setAttribute('aria-checked', String(!cur));
+    }
+
     async function api(url, opts) {
       const res = await fetch(url, opts);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
       return data;
     }
+
+    function copySummary() {
+      const txt = document.getElementById('memSummary').textContent || '';
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt).then(() => toast('已复制 Memory V2 总览')).catch(() => toast('复制失败', true));
+      }
+    }
+
+    function renderTombstones(items) {
+      const box = document.getElementById('tombList');
+      document.getElementById('tombCountBadge').textContent = `${items.length} 条`;
+      if (!items.length) {
+        box.innerHTML = '<div class="empty-state">暂无防诈尸墓碑记录</div>';
+        return;
+      }
+      box.innerHTML = items.map(t => `
+        <div class="item-card">
+          <div class="item-head">
+            <span class="item-name">${esc(t.claim)}</span>
+            <span class="pill danger">${esc(t.reason || 'forgotten')}</span>
+          </div>
+          <div class="item-desc">${esc(t.created_at || '')}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderPlugins(data) {
+      const badge = document.getElementById('plugEnabledBadge');
+      badge.textContent = data.enabled ? '已启用' : '未启用';
+      badge.className = 'pill ' + (data.enabled ? '' : 'off');
+      const items = data.plugins || [];
+      const box = document.getElementById('pluginsList');
+      if (!items.length) {
+        box.innerHTML = '<div class="empty-state">plugins/ 目录下暂未发现插件</div>';
+        return;
+      }
+      box.innerHTML = items.map(p => {
+        const cmds = (p.commands || []).map(c => `<span class="pill cmd">/${esc(c)}</span>`).join('');
+        return `
+          <div class="item-card">
+            <div class="item-head">
+              <span class="item-name">${esc(p.name)} <span style="color:var(--muted);font-weight:400;">v${esc(p.version)}</span></span>
+              <span class="pill off">P${esc(p.priority)} · ${esc(p.kind)}</span>
+            </div>
+            <div class="item-desc">${esc(p.description || '无描述')}</div>
+            ${cmds ? `<div style="margin-top:8px;">${cmds}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMcp(data) {
+      const box = document.getElementById('mcpList');
+      const servers = data.servers || [];
+      const tools = data.tools || [];
+      const errs = data.errors || {};
+      if (!servers.length) {
+        box.innerHTML = '<div class="empty-state">未配置 MCP Server。复制 <code>mcp_servers.example.json</code> 为 <code>mcp_servers.json</code> 即可接入外部工具。</div>';
+        return;
+      }
+      let html = servers.map(s => {
+        const err = errs[s.name];
+        return `
+          <div class="item-card">
+            <div class="item-head">
+              <span class="item-name">${esc(s.name)}</span>
+              <span class="pill ${err ? 'danger' : ''}">${esc(s.transport)} · ${err ? '离线' : '就绪'}</span>
+            </div>
+            ${err ? `<div class="item-desc" style="color:var(--danger);">${esc(err)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+      if (tools.length) {
+        html += tools.map(t => `
+          <div class="item-card">
+            <div class="item-head">
+              <span class="item-name">${esc(t.qualified_name)}</span>
+              <span class="pill cmd">MCP Tool</span>
+            </div>
+            <div class="item-desc">${esc(t.description || '')}</div>
+          </div>
+        `).join('');
+      }
+      box.innerHTML = html;
+    }
+
+    async function loadMcp(refresh) {
+      const data = await api('/api/mcp' + (refresh ? '?refresh=1' : ''));
+      renderMcp(data);
+    }
+
     async function refreshAll() {
       const st = await api('/api/status');
       document.getElementById('statusBadge').textContent = `${st.bot_name} · ${st.mode} / ${st.backend}`;
       document.getElementById('mMode').textContent = `${st.mode} / ${st.backend}`;
+      document.getElementById('mBotName').textContent = `当前角色：${st.bot_name}`;
       document.getElementById('mMemBytes').textContent = `${st.memory_v2.summary_bytes} / ${st.memory_v2.max_bytes} B`;
       const pct = Math.min(100, Math.round((st.memory_v2.summary_bytes / Math.max(1, st.memory_v2.max_bytes)) * 100));
-      document.getElementById('mMemBar').style.width = pct + '%';
+      const bar = document.getElementById('mMemBar');
+      bar.style.width = pct + '%';
+      bar.style.background = pct > 85 ? 'linear-gradient(90deg, var(--warn), var(--danger))' : 'linear-gradient(90deg, var(--ok), var(--accent))';
+      document.getElementById('mMemPct').textContent = `${pct}% 预算已使用`;
       document.getElementById('mTombs').textContent = st.memory_v2.tombstones_count;
       document.getElementById('mPlugMcp').textContent = `${st.plugins_count} / ${st.mcp_servers_count}`;
+      document.getElementById('mPlugState').textContent = st.plugins_enabled ? '插件管线已激活' : '插件管线未开启';
 
       const mem = await api('/api/memory');
-      document.getElementById('memSummary').textContent = mem.summary || '(当前总览为空，可点击右侧写入第一条记忆)';
-      document.getElementById('tombList').textContent = JSON.stringify(mem.tombstones, null, 2);
+      document.getElementById('memSummary').textContent = mem.summary || '(当前总览为空，可在右侧写入第一条记忆)';
+      renderTombstones(mem.tombstones || []);
 
       const cfg = await api('/api/config');
       const c = cfg.config || {};
@@ -229,53 +678,68 @@
       document.getElementById('cfgBotName').value = c.bot_name || '助手';
       document.getElementById('cfgOnebot').value = c.onebot_api || 'http://127.0.0.1:3000';
       document.getElementById('cfgPort').value = c.qq_webhook_port || 8080;
-      document.getElementById('cfgPlugins').value = String(Boolean(c.enable_plugins));
+      document.getElementById('cfgPluginsSwitch').setAttribute('aria-checked', String(Boolean(c.enable_plugins)));
       document.getElementById('cfgPersona').value = cfg.persona || '';
-      const badges = Object.entries(cfg.secrets_configured || {}).map(
-        ([k, ok]) => `<span class="pill ${ok ? '' : 'off'}">${k}: ${ok ? '已设' : '未设'}</span>`
+      document.getElementById('secretBadges').innerHTML = Object.entries(cfg.secrets_configured || {}).map(
+        ([k, ok]) => `<span class="pill ${ok ? '' : 'off'}">${esc(k)}: ${ok ? '已配置' : '未配置'}</span>`
       ).join('');
-      document.getElementById('secretBadges').innerHTML = badges;
 
-      const plg = await api('/api/plugins');
-      document.getElementById('pluginsList').textContent = JSON.stringify(plg, null, 2);
+      renderPlugins(await api('/api/plugins'));
       await loadMcp(false);
     }
-    async function loadMcp(refresh) {
-      const data = await api('/api/mcp' + (refresh ? '?refresh=1' : ''));
-      document.getElementById('mcpList').textContent = JSON.stringify(data, null, 2);
-    }
+
     async function addNote() {
-      const text = document.getElementById('noteText').value.trim();
-      if (!text) return;
+      const el = document.getElementById('noteText');
+      const text = el.value.trim();
+      if (!text) throw new Error('请输入记忆内容');
       await api('/api/memory/note', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ text }) });
-      document.getElementById('noteText').value = '';
+      el.value = '';
       toast('已写入 Memory V2 笔记');
-      refreshAll();
+      await refreshAll();
     }
+
     async function correctMem() {
       const old_claim = document.getElementById('oldClaim').value.trim();
       const new_claim = document.getElementById('newClaim').value.trim();
-      if (!old_claim || !new_claim) return;
+      if (!old_claim || !new_claim) throw new Error('请填写旧陈述和新事实');
       await api('/api/memory/correct', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ old_claim, new_claim }) });
-      document.getElementById('oldClaim').value = ''; document.getElementById('newClaim').value = '';
+      document.getElementById('oldClaim').value = '';
+      document.getElementById('newClaim').value = '';
       toast('已纠正记忆并写入旧陈述墓碑');
-      refreshAll();
+      await refreshAll();
     }
+
     async function forgetMem() {
-      const claim = document.getElementById('forgetClaim').value.trim();
-      if (!claim) return;
+      const el = document.getElementById('forgetClaim');
+      const claim = el.value.trim();
+      if (!claim) throw new Error('请输入要遗忘的内容');
       await api('/api/memory/forget', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ claim }) });
-      document.getElementById('forgetClaim').value = '';
-      toast('已写入防诈尸遗忘墓碑');
-      refreshAll();
+      el.value = '';
+      toast('已写入防诈尸墓碑');
+      await refreshAll();
     }
+
     async function searchMemory() {
       const q = document.getElementById('memSearchInput').value.trim();
       const res = await api('/api/memory/search?q=' + encodeURIComponent(q));
       const box = document.getElementById('memSearchResult');
-      box.style.display = 'block';
-      box.textContent = JSON.stringify(res.hits, null, 2);
+      box.style.display = 'flex';
+      const hits = res.hits || [];
+      if (!hits.length) {
+        box.innerHTML = '<div class="empty-state">未命中相关 Rollout 记录</div>';
+        return;
+      }
+      box.innerHTML = hits.map(h => `
+        <div class="item-card">
+          <div class="item-head">
+            <span class="item-name">${esc(h.file)}</span>
+            <span class="pill cmd">score ${esc(h.score)}</span>
+          </div>
+          <div class="item-desc">${esc(h.snippet || (h.snippets || []).join(' | '))}</div>
+        </div>
+      `).join('');
     }
+
     async function saveConfig() {
       const payload = {
         config: {
@@ -286,7 +750,7 @@
           bot_name: document.getElementById('cfgBotName').value.trim(),
           onebot_api: document.getElementById('cfgOnebot').value.trim(),
           qq_webhook_port: Number(document.getElementById('cfgPort').value || 8080),
-          enable_plugins: document.getElementById('cfgPlugins').value === 'true',
+          enable_plugins: document.getElementById('cfgPluginsSwitch').getAttribute('aria-checked') === 'true',
         },
         persona: document.getElementById('cfgPersona').value,
         secrets: {
@@ -300,9 +764,23 @@
       document.getElementById('secOpenai').value = '';
       document.getElementById('secOnebot').value = '';
       toast('配置已安全保存');
-      refreshAll();
+      await refreshAll();
     }
-    refreshAll().catch(err => toast('加载失败: ' + err.message));
+
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        if (document.getElementById('tab-setup').classList.contains('active')) {
+          e.preventDefault();
+          document.getElementById('btnSaveCfg').click();
+        }
+      }
+    });
+
+    window.addEventListener('resize', () => moveIndicator(document.querySelector('.tab.active')));
+    window.addEventListener('DOMContentLoaded', () => {
+      moveIndicator(document.querySelector('.tab.active'));
+      refreshAll().catch(err => toast('加载失败: ' + err.message, true));
+    });
   </script>
 </body>
 </html>
