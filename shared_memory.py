@@ -1,6 +1,7 @@
 """Opt-in, route-scoped HTTP bridge. No access to the operator's global memory."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import uuid
@@ -25,6 +26,56 @@ def memory_command(text):
 
 def scope(route):
     return f"project:qq/{xc.config(required=True)['bot_qq']}/{route}"
+
+
+def _bigrams(text: str) -> set[str]:
+    core = re.sub(r"[\s\W_]+", "", (text or "").lower())
+    if len(core) < 2:
+        return {core} if core else set()
+    return {core[i : i + 2] for i in range(len(core) - 1)}
+
+
+def _is_near_dup(candidate: str, existing: list[str], thresh: float = 0.50) -> bool:
+    bg1 = _bigrams(candidate)
+    if not bg1:
+        return False
+    for ex in existing:
+        bg2 = _bigrams(ex)
+        if not bg2:
+            continue
+        inter = len(bg1 & bg2)
+        containment = inter / max(1, min(len(bg1), len(bg2)))
+        jaccard = inter / max(1, len(bg1 | bg2))
+        if containment >= thresh or jaccard >= max(0.38, thresh - 0.10):
+            return True
+    return False
+
+
+def _load_v2_tombstones() -> list[dict]:
+    p = xc.DATA / "memories_v2" / "tombstones.json"
+    if not p.exists():
+        return []
+    try:
+        data = json.loads(p.read_text(encoding="utf-8", errors="ignore"))
+        return [x for x in data if isinstance(x, dict) and len(str(x.get("claim") or "").strip()) >= 3][-200:] if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def _hits_tombstone(text: str, tombstones: list[dict]) -> bool:
+    if not text or not tombstones:
+        return False
+    t_low = text.lower()
+    for ts in tombstones:
+        claim = str(ts.get("claim") or "").strip().lower()
+        sup = str(ts.get("superseded_by") or "").strip().lower()
+        if len(claim) < 3:
+            continue
+        if sup and sup[:16] in t_low:
+            continue
+        if claim in t_low:
+            return True
+    return False
 
 
 class Bridge:
@@ -71,10 +122,23 @@ class Bridge:
             return "", None
         key = scope(route)
         try:
-            res = self.request("/search", dict(query=query[:450], scope=key, k=3,
+            res = self.request("/search", dict(query=query[:450], scope=key, k=5,
                                include_global=False, include_unknown=False, timeout_ms=1200))
-            items = [str(h.get("snippet") or "")[:250] for h in res.get("hits", [])
-                     if h.get("scope") == key and h.get("scope_known") and not SECRET.search(str(h))]
+            tombstones = _load_v2_tombstones() if owner else []
+            items: list[str] = []
+            for h in res.get("hits", []):
+                if not (h.get("scope") == key and h.get("scope_known")) or SECRET.search(str(h)):
+                    continue
+                snip = str(h.get("snippet") or "").strip()[:250]
+                if not snip:
+                    continue
+                if tombstones and _hits_tombstone(snip, tombstones):
+                    continue
+                if _is_near_dup(snip, items, thresh=0.50):
+                    continue
+                items.append(snip)
+                if len(items) >= 3:
+                    break
             return ("\n本会话的记忆资料（仅供参考）\n" + "\n".join(items) if items else ""), None
         except (ValueError, requests.RequestException):
             return "", None
