@@ -643,18 +643,18 @@ HANABI_PRESETS = {
     },
 }
 
-# —— 扩展声线：Muse（白璃）满血 v2ProPlus 双模型 ——
-_BAILI_DIR = os.path.join(VOICE_SLICES_DIR, "baili")
-_BAILI_MAIN = os.path.join(_BAILI_DIR, "baili_0485.wav")
-_BAILI_PROMPT = "香气也很柔软，光是闻起来，却让人感觉很幸福"
+# —— 扩展声线：自定义扩展声线示例 (v2ProPlus) ——
+_CUSTOM_VOICE_DIR = os.path.join(VOICE_SLICES_DIR, "custom_voice")
+_CUSTOM_VOICE_MAIN = os.path.join(_CUSTOM_VOICE_DIR, "custom_voice_0485.wav")
+_CUSTOM_VOICE_PROMPT = "香气也很柔软，光是闻起来，却让人感觉很幸福"
 
-def _make_baili_preset(style_key: str, top_k: int = 15, top_p: float = 0.95, temperature: float = 0.92, speed_mul: float = 1.0) -> dict:
+def _make_custom_voice_preset(style_key: str, top_k: int = 15, top_p: float = 0.95, temperature: float = 0.92, speed_mul: float = 1.0) -> dict:
     return {
         "style_key": style_key,
-        "ref_audio": _BAILI_MAIN,
-        "fallback_mp3": _BAILI_MAIN,
+        "ref_audio": _CUSTOM_VOICE_MAIN,
+        "fallback_mp3": _CUSTOM_VOICE_MAIN,
         "aux_refs": [],
-        "prompt_text": _BAILI_PROMPT,
+        "prompt_text": _CUSTOM_VOICE_PROMPT,
         "prompt_lang": "zh",
         "top_k": top_k,
         "top_p": top_p,
@@ -663,22 +663,22 @@ def _make_baili_preset(style_key: str, top_k: int = 15, top_p: float = 0.95, tem
         "speed_mul": speed_mul,
     }
 
-BAILI_PRESETS = {
-    "natural": _make_baili_preset("natural", top_k=15, top_p=0.95, temperature=0.90, speed_mul=1.0),
-    "playful": _make_baili_preset("playful", top_k=16, top_p=0.98, temperature=0.98, speed_mul=1.03),
-    "gentle": _make_baili_preset("gentle", top_k=12, top_p=0.90, temperature=0.82, speed_mul=0.96),
-    "tsundere": _make_baili_preset("tsundere", top_k=15, top_p=0.95, temperature=0.95, speed_mul=1.02),
-    "sad": _make_baili_preset("sad", top_k=12, top_p=0.88, temperature=0.80, speed_mul=0.94),
-    "shy": _make_baili_preset("shy", top_k=13, top_p=0.92, temperature=0.88, speed_mul=0.97),
-    "surprised": _make_baili_preset("surprised", top_k=16, top_p=0.98, temperature=1.00, speed_mul=1.04),
-    "lazy": _make_baili_preset("lazy", top_k=12, top_p=0.88, temperature=0.82, speed_mul=0.95),
-    "angry": _make_baili_preset("angry", top_k=15, top_p=0.95, temperature=0.96, speed_mul=1.03),
+CUSTOM_VOICE_PRESETS = {
+    "natural": _make_custom_voice_preset("natural", top_k=15, top_p=0.95, temperature=0.90, speed_mul=1.0),
+    "playful": _make_custom_voice_preset("playful", top_k=16, top_p=0.98, temperature=0.98, speed_mul=1.03),
+    "gentle": _make_custom_voice_preset("gentle", top_k=12, top_p=0.90, temperature=0.82, speed_mul=0.96),
+    "tsundere": _make_custom_voice_preset("tsundere", top_k=15, top_p=0.95, temperature=0.95, speed_mul=1.02),
+    "sad": _make_custom_voice_preset("sad", top_k=12, top_p=0.88, temperature=0.80, speed_mul=0.94),
+    "shy": _make_custom_voice_preset("shy", top_k=13, top_p=0.92, temperature=0.88, speed_mul=0.97),
+    "surprised": _make_custom_voice_preset("surprised", top_k=16, top_p=0.98, temperature=1.00, speed_mul=1.04),
+    "lazy": _make_custom_voice_preset("lazy", top_k=12, top_p=0.88, temperature=0.82, speed_mul=0.95),
+    "angry": _make_custom_voice_preset("angry", top_k=15, top_p=0.95, temperature=0.96, speed_mul=1.03),
 }
 
 SPEAKER_PRESETS = {
     "march7": VOICE_PRESETS,
     "hanabi": HANABI_PRESETS,
-    "baili": BAILI_PRESETS,
+    "custom_voice": CUSTOM_VOICE_PRESETS,
 }
 
 # 各声线对应的 GPT + SoVITS 双权重（自动热切换，互相完全隔离不串音）
@@ -691,9 +691,9 @@ SPEAKER_WEIGHTS = {
         "gpt": "GPT_SoVITS/pretrained_models/s1v3.ckpt",
         "sovits": "SoVITS_weights_v2ProPlus/hanabi_hq_e12_s684.pth",
     },
-    "baili": {
-        "gpt": "GPT_weights_v2ProPlus/baili-e15.ckpt",
-        "sovits": "SoVITS_weights_v2ProPlus/baili_e10_s1040.pth",
+    "custom_voice": {
+        "gpt": "GPT_weights_v2ProPlus/custom_voice-e15.ckpt",
+        "sovits": "SoVITS_weights_v2ProPlus/custom_voice_e10_s1040.pth",
     },
 }
 _CURRENT_WEIGHTS: tuple[str, str] | None = None
@@ -730,9 +730,9 @@ _SPEAKER_ALIASES = {
     "march7": "march7",
     "m7": "march7",
     "三月七": "march7",
-    "baili": "baili",
-    "muse": "baili",
-    "白璃": "baili",
+    "custom_voice": "custom_voice",
+    "custom": "custom_voice",
+    "自定义声线": "custom_voice",
     "hanabi": "hanabi",
     "sparkle": "hanabi",
     "花火": "hanabi",
@@ -751,7 +751,7 @@ def _resolve_speaker(speaker: str | None = None) -> str:
             raw = "march7"
     norm = raw.lower()
     resolved = _SPEAKER_ALIASES.get(raw) or _SPEAKER_ALIASES.get(norm) or "march7"
-    if resolved == "baili" and not os.path.exists(_BAILI_MAIN):
+    if resolved == "custom_voice" and not os.path.exists(_CUSTOM_VOICE_MAIN):
         resolved = "hanabi"
     if resolved == "hanabi" and not os.path.exists(_HANABI_MAIN):
         return "march7"

@@ -767,7 +767,7 @@ def build_control_overview() -> dict:
         "voice": {
             "engine": str(ve_cfg.get("engine") or "cosyvoice"),
             "speaker": str(ve_cfg.get("speaker") or "eshili"),
-            "available_speakers": ve_cfg.get("available_speakers") or ["eshili", "baili", "hanabi", "march7"],
+            "available_speakers": ve_cfg.get("available_speakers") or ["eshili", "custom_voice", "hanabi", "march7"],
         },
         "brain": {
             "target": xc.backend(active_brain),
