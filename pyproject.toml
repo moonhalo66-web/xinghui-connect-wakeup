@@ -21,6 +21,9 @@ dependencies = [
 social = ["playwright>=1.48.0"]
 harness = ["deepseek-harness>=0.1.0"]
 
+[project.scripts]
+xinghui = "xinghui_cli:main"
+
 [project.urls]
 Homepage = "https://github.com/moonhalo66-web/xinghui-connect-wakeup"
 Repository = "https://github.com/moonhalo66-web/xinghui-connect-wakeup"

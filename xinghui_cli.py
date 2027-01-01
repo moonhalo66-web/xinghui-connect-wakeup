@@ -1,0 +1,106 @@
+# -*- coding: utf-8 -*-
+"""Unified command-line entry point for XingHui (`python xinghui_cli.py` or `xinghui`)."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import plugin_manager
+import xh_config as xc
+
+VERSION = "1.0.0"
+ROOT = Path(__file__).resolve().parent
+
+
+def _run_script(script_rel: str, extra_args: list[str] | None = None) -> int:
+    cmd = [sys.executable, str(ROOT / script_rel), *(extra_args or [])]
+    return subprocess.call(cmd, cwd=str(ROOT))
+
+
+def _cmd_version(args: argparse.Namespace) -> int:
+    payload = {
+        "name": "xinghui-connect-wakeup",
+        "version": VERSION,
+        "python": sys.version.split()[0],
+        "plugin_api": plugin_manager.PLUGIN_API_VERSION,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"xinghui-connect-wakeup v{VERSION} (Python {payload['python']}, Plugin API v{payload['plugin_api']})")
+    return 0
+
+
+def _cmd_plugins(args: argparse.Namespace) -> int:
+    cfg = xc.config(required=False)
+    pm = plugin_manager.PluginManager(plugins_dir=Path(args.dir) if args.dir else None)
+    asyncio.run(pm.load_from_directory(cfg))
+    items = pm.list_plugins()
+    asyncio.run(pm.shutdown())
+    if args.json:
+        print(json.dumps({"enabled": plugin_manager.plugins_enabled(cfg), "plugins": items}, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Plugins enabled: {plugin_manager.plugins_enabled(cfg)} | Discovered: {len(items)}")
+    for item in items:
+        cmds = ", ".join(f"/{c}" for c in item.get("commands") or [])
+        suffix = f" [{cmds}]" if cmds else ""
+        print(f"  - {item['name']} v{item['version']} ({item['kind']}, priority={item['priority']}){suffix}")
+    return 0
+
+
+def _cmd_audit(_: argparse.Namespace) -> int:
+    rc_reg = _run_script("scripts/regression_check.py")
+    rc_priv = _run_script("scripts/privacy_audit.py")
+    return 0 if (rc_reg == 0 and rc_priv == 0) else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="xinghui",
+        description="Unified CLI for XingHui gateway, plugins, Memory V2, diagnostics, and audits.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_ver = sub.add_parser("version", help="Show version and runtime metadata")
+    p_ver.add_argument("--json", action="store_true", help="Output JSON")
+    p_ver.set_defaults(func=_cmd_version)
+
+    p_run = sub.add_parser("run", help="Start the QQ OneBot v11 gateway")
+    p_run.set_defaults(func=lambda _: _run_script("xinghui_qq_bot.py"))
+
+    p_check = sub.add_parser("check", help="Offline configuration and import check")
+    p_check.set_defaults(func=lambda _: _run_script("setup_local.py", ["check"]))
+
+    p_doc = sub.add_parser("doctor", help="Check OneBot login, model endpoint, and port readiness")
+    p_doc.set_defaults(func=lambda _: _run_script("setup_local.py", ["doctor"]))
+
+    p_cfg = sub.add_parser("configure", help="Interactive local account and model setup wizard")
+    p_cfg.set_defaults(func=lambda _: _run_script("setup_local.py", ["configure"]))
+
+    p_plg = sub.add_parser("plugins", help="List discovered plugins and commands")
+    p_plg.add_argument("--dir", help="Override plugins directory")
+    p_plg.add_argument("--json", action="store_true", help="Output JSON")
+    p_plg.set_defaults(func=_cmd_plugins)
+
+    p_mem = sub.add_parser("memory", help="Forward subcommands to Memory V2 (e.g. show, note, search)")
+    p_mem.add_argument("mem_args", nargs=argparse.REMAINDER, help="Arguments passed to memory_v2.py")
+    p_mem.set_defaults(func=lambda a: _run_script("memory_v2.py", a.mem_args or ["show"]))
+
+    p_aud = sub.add_parser("audit", help="Run regression checks and privacy audit gate")
+    p_aud.set_defaults(func=_cmd_audit)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

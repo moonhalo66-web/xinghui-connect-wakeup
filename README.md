@@ -5,7 +5,35 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-跨平台 AI 网关与多通道唤醒框架：支持 **Docker 一键拉起**、**插件接口扩展（Plugin API v1.0）**、**Memory V2 长期记忆** 与 **CI 自动化测试/隐私门禁发版**。**先跑通 QQ 私聊**，再按需要加群聊、插件、长期记忆、提醒或本地 Agent。你可以自由改名字、人设和说话风格。
+跨平台 AI 网关与多通道唤醒框架：支持 **Docker 一键拉起**、**模块化 `gateway/` 核心**、**插件接口扩展（Plugin API v1.0）**、**统一 CLI（`xinghui`）**、**Memory V2 长期记忆** 与 **CI 自动化测试/隐私门禁发版**。**先跑通 QQ 私聊**，再按需要加群聊、插件、长期记忆、提醒或本地 Agent。你可以自由改名字、人设和说话风格。
+
+## 架构总览
+
+```mermaid
+flowchart LR
+    OB["OneBot v11 / NapCat / 外部渠道"] -->|HTTP Webhook| HTTP["gateway/http_app.py\n(GET /health, POST /)"]
+    HTTP --> PROTO["gateway/protocol.py\n(HMAC 签名 + 白名单门禁)"]
+    PROTO --> PLUG["gateway/plugins_hook.py\n(Plugin API v1.0 · 命令/钩子/异常隔离)"]
+    PLUG -->|0-Token 直接回复| SEND["OneBot / ChannelPlugin 回发"]
+    PLUG -->|透传/改写正文| QUEUE["gateway_queue / 聚合调度"]
+    QUEUE --> BRAIN["模型后端\n(DeepSeek / Qwen / Claude / OpenAI / Ollama / Local Agent)"]
+    BRAIN <--> MEM["Memory V2 / Self-Memory"]
+    BRAIN --> SEND
+```
+
+## 统一 CLI 速查
+
+可直接运行 `python xinghui_cli.py <command>`，或在 `pip install -e .` 后直接使用 `xinghui <command>`：
+
+| 命令 | 作用 |
+|---|---|
+| `xinghui version` | 查看版本号、Python 与 Plugin API 版本 |
+| `xinghui configure` | 交互式配置账号、QQ 号与模型后端 |
+| `xinghui check` / `xinghui doctor` | 离线校验配置与在线连通性体检 |
+| `xinghui run` | 启动 QQ OneBot v11 网关服务 |
+| `xinghui plugins` | 列出已发现插件、优先级与斜杠命令 |
+| `xinghui memory [show\|note\|search]` | 管理 Memory V2 常驻总览与墓碑防诈尸 |
+| `xinghui audit` | 一键运行回归检查与隐私防泄露门禁 |
 
 ## Docker 一键拉起（跨平台推荐）
 
