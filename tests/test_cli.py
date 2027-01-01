@@ -92,6 +92,16 @@ class UnifiedCliTests(unittest.TestCase):
         names = [p["name"] for p in data["plugins"]]
         self.assertIn("builtin_ping", names)
 
+    def test_static_gate_and_repo_map(self):
+        from scripts import repo_map, static_gate
+
+        ok, issues = static_gate.run_static_gate()
+        self.assertTrue(ok, f"Static gate reported issues: {issues}")
+        md = repo_map.generate_repo_map()
+        self.assertIn("gateway/protocol.py", md)
+        self.assertIn("hybrid_recall", md)
+        self.assertLess(len(md.encode("utf-8")), 8192)
+
 
 if __name__ == "__main__":
     unittest.main()

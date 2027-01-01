@@ -55,6 +55,11 @@ jobs:
           PYTHONUTF8: "1"
         run: python scripts/regression_check.py
 
+      - name: Run AST static coupling & anti-pattern gate
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/static_gate.py
+
       - name: Run privacy & secret audit gate
         env:
           PYTHONUTF8: "1"

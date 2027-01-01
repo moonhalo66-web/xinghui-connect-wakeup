@@ -52,8 +52,9 @@ def _cmd_plugins(args: argparse.Namespace) -> int:
 
 def _cmd_audit(_: argparse.Namespace) -> int:
     rc_reg = _run_script("scripts/regression_check.py")
+    rc_static = _run_script("scripts/static_gate.py")
     rc_priv = _run_script("scripts/privacy_audit.py")
-    return 0 if (rc_reg == 0 and rc_priv == 0) else 1
+    return 0 if (rc_reg == 0 and rc_static == 0 and rc_priv == 0) else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -93,8 +94,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_mem.add_argument("mem_args", nargs=argparse.REMAINDER, help="Arguments passed to memory_v2.py")
     p_mem.set_defaults(func=lambda a: _run_script("memory_v2.py", a.mem_args or ["show"]))
 
-    p_aud = sub.add_parser("audit", help="Run regression checks and privacy audit gate")
+    p_aud = sub.add_parser("audit", help="Run regression checks, AST static gate, and privacy audit")
     p_aud.set_defaults(func=_cmd_audit)
+
+    p_map = sub.add_parser("map", help="Generate compact AST Repo Map of core module signatures")
+    p_map.add_argument("--write", help="Optional output markdown file path")
+    p_map.set_defaults(func=lambda a: _run_script("scripts/repo_map.py", ["--write", a.write] if a.write else []))
 
     return parser
 

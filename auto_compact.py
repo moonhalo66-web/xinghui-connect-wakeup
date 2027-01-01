@@ -445,19 +445,37 @@ def extract_recent_digest(
             break
 
     if route_key == "master":
-        # 近期 2 小时内改动过的核心脚本（帮助新窗口立刻知道刚刚在改什么工程）
+        # 近期热态工作快照（<1KB）：当前分支/最新提交 + 近 60 分钟改动文件（含子目录）
         try:
+            hot_items = []
+            if os.path.isdir(os.path.join(BASE_DIR, ".git")):
+                _gp = subprocess.run(
+                    ["git", "log", "-n", "1", "--oneline", "--decorate"],
+                    cwd=BASE_DIR, capture_output=True, text=True, timeout=3, encoding="utf-8", errors="replace",
+                )
+                if _gp.returncode == 0 and _gp.stdout.strip():
+                    hot_items.append("最新提交：" + _gp.stdout.strip()[:90])
             now_t = time.time()
-            recent_py = []
-            for fn in os.listdir(BASE_DIR):
-                if fn.endswith(".py"):
-                    fp = os.path.join(BASE_DIR, fn)
-                    mt = os.path.getmtime(fp)
-                    if now_t - mt <= 7200:
-                        recent_py.append((mt, fn))
-            recent_py.sort(reverse=True)
-            if recent_py:
-                hooks.append("近2小时修改脚本：" + ", ".join(fn for _, fn in recent_py[:6]))
+            recent_files = []
+            _skip_dirs = {".git", ".venv", "venv", "__pycache__", "data", "logs", "node_modules"}
+            for _root, _dirs, _files in os.walk(BASE_DIR):
+                _dirs[:] = [d for d in _dirs if d not in _skip_dirs]
+                for fn in _files:
+                    if not fn.endswith((".py", ".html", ".yml", ".yaml", ".md")):
+                        continue
+                    fp = os.path.join(_root, fn)
+                    try:
+                        mt = os.path.getmtime(fp)
+                    except OSError:
+                        continue
+                    if now_t - mt <= 3600:
+                        rel = os.path.relpath(fp, BASE_DIR).replace("\\", "/")
+                        recent_files.append((mt, rel))
+            recent_files.sort(reverse=True)
+            if recent_files:
+                hot_items.append("近1小时改动：" + ", ".join(rel for _, rel in recent_files[:6]))
+            if hot_items:
+                hooks.append("热态快照：" + " | ".join(hot_items))
         except Exception:
             pass
         # 未来 12 小时内即将触发的提醒
