@@ -41,6 +41,8 @@ def check(name: str, fn) -> None:
 def test_syntax() -> str:
     targets = [
         os.path.join(BASE_DIR, "xinghui_qq_bot.py"),
+        os.path.join(BASE_DIR, "plugin_api.py"),
+        os.path.join(BASE_DIR, "plugin_manager.py"),
         os.path.join(BASE_DIR, "speak.py"),
         os.path.join(BASE_DIR, "reflex_cache.py"),
         os.path.join(BASE_DIR, "weather_service.py"),

@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import hmac
 import gateway_queue
+import plugin_manager
 from collections import deque
 import json
 import os
@@ -2254,6 +2255,21 @@ async def handle_onebot_event(request: web.Request) -> web.Response:
         return web.json_response({})
     if post_type == "message" and (data.get("message_type") != ("group" if gid else "private")):
         return web.json_response({})
+    if post_type == "message" and plugin_manager.plugins_enabled(cfg):
+        pm = plugin_manager.get_plugin_manager()
+        if pm.plugins:
+            p_event = plugin_manager.normalize_onebot_event(data, cfg)
+            p_res = await pm.dispatch_event(p_event, cfg)
+            if p_res.handled:
+                if p_res.reply:
+                    from openai_brain_adapter import send_text
+                    target = ("group", gid) if gid else ("private", uid)
+                    await asyncio.to_thread(send_text, target, p_res.reply)
+                return web.json_response({})
+            if p_res.modified_text is not None and p_res.modified_text != p_event.text:
+                data = dict(data)
+                data["raw_message"] = p_res.modified_text
+                data["message"] = p_res.modified_text
     if cfg.get("mode", "basic") == "basic":
         if post_type == "notice" and data.get("notice_type") in ("friend_recall", "group_recall"):
             mark_message_recalled(data.get("message_id"))
@@ -2784,8 +2800,21 @@ async def watch_life_rhythm():
         await asyncio.sleep(300)
 
 
+async def handle_health(request: web.Request) -> web.Response:
+    cfg = xc.config(required=False)
+    pm = plugin_manager.get_plugin_manager()
+    return web.json_response({
+        "status": "ok",
+        "mode": cfg.get("mode", "basic"),
+        "backend": xc.backend(cfg),
+        "plugins_enabled": plugin_manager.plugins_enabled(cfg),
+        "plugins": [p["name"] for p in pm.list_plugins()],
+    })
+
+
 def make_app():
     app = web.Application()
+    app.router.add_get("/health", handle_health)
     app.router.add_post("/", handle_onebot_event)
     app.router.add_post("/internal/pre_speak_check", handle_pre_speak_check)
     app.router.add_post("/internal/pre_speak_ack", handle_pre_speak_ack)
@@ -2812,10 +2841,17 @@ async def main():
     BOT_DIRECT_ALIASES = [a for a in cfg.get("aliases", []) if a]
     BOT_WEAK_ALIASES = []
     port = cfg.get("qq_webhook_port", 8080)
+    bind_host = str(os.getenv("XINGHUI_BIND_HOST") or cfg.get("webhook_host") or "127.0.0.1").strip() or "127.0.0.1"
+    pm = plugin_manager.get_plugin_manager()
+    if plugin_manager.plugins_enabled(cfg):
+        allow_list = cfg.get("enabled_plugins") if isinstance(cfg.get("enabled_plugins"), list) else None
+        loaded = await pm.load_from_directory(cfg, allow_list=allow_list or None)
+        if loaded:
+            print(f"[plugins] loaded {len(loaded)}: {', '.join(loaded)}", flush=True)
     runner = web.AppRunner(make_app())
     await runner.setup()
-    await web.TCPSite(runner, "127.0.0.1", port).start()
-    print(f"QQ Webhook http://127.0.0.1:{port}/  {cfg.get('mode', 'basic')}  {xc.backend(cfg)}", flush=True)
+    await web.TCPSite(runner, bind_host, port).start()
+    print(f"QQ Webhook http://{bind_host}:{port}/  {cfg.get('mode', 'basic')}  {xc.backend(cfg)}", flush=True)
     jobs = [gateway_queue.worker()]
     if cfg.get("mode") == "full":
         jobs.extend([retry_agent_messages(), watch_napcat_online(), watch_mid_turn_inbox(), watch_task_buffered_chats()])
@@ -2824,6 +2860,8 @@ async def main():
     try:
         await asyncio.gather(*jobs)
     finally:
+        if pm.plugins:
+            await pm.shutdown()
         await runner.cleanup()
 
 

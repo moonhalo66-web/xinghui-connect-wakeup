@@ -1,0 +1,48 @@
+# Git & editor files
+.git
+.gitignore
+.github
+
+# Local secrets & user configuration (mounted at runtime, never baked into images)
+.env
+.env.*
+!.env.example
+active_brain.json
+persona.txt
+dsh_brain_prompt.md
+
+# Local virtual environments & caches
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+node_modules
+
+# Runtime data, logs, media, models & databases
+data/
+logs/
+models/
+music/
+output/
+scratch/
+voice_slices/
+archive/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+*.zip
+*.wav
+*.pt
+*.safetensors
+*.onnx
+*.gguf
+*.pth
+*.ckpt
+*.bin
+
+# Test suite (keep image lean)
+tests/

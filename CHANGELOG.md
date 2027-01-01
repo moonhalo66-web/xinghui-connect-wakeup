@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to `xinghui-connect-wakeup` are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2027-01-02
+
+### Added
+- **Docker One-Click Stack**: Added `Dockerfile`, `docker-compose.yml` (with optional `napcat` and `house` profiles), `.dockerignore`, configurable `XINGHUI_BIND_HOST`, and `GET /health` endpoint for container healthchecks.
+- **Plugin Architecture (Plugin API v1.0)**: Added `plugin_api.py`, `plugin_manager.py`, drop-in `plugins/` discovery, fault-isolated command/message/channel hooks, built-in `builtin_ping` (`/ping`, `/plugins`) plugin, `WebhookChannelExample` adapter, plugin documentation (`docs/plugins.md`), and unit tests (`tests/test_plugins.py`).
+- **CI/CD & Release Cadence**: Added GitHub Actions workflows for cross-platform testing, regression checks, privacy audit gating, Docker smoke builds (`.github/workflows/ci.yml`), and automated semantic-version GitHub Releases + GHCR image publishing (`.github/workflows/release.yml`).
+- **Project Metadata & Docs**: Added `pyproject.toml`, `CONTRIBUTING.md`, and updated `README.md` with Docker, plugin, and release guides.
+- **Memory V2 & Log Sentinel**: Portable `memory_v2.py` summary/tombstone memory engine and `log_sentinel.py` 0-token log monitor.

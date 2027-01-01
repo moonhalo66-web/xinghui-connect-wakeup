@@ -1,6 +1,33 @@
 # XingHui · 平台接入与唤醒
 
-一台电脑运行 QQ 机器人，收到消息后调用你选择的模型，再把文字回复发回原会话。**先跑通 QQ 私聊**，再按需要加群聊、长期记忆、提醒或本地 Agent。你可以自己改名字、人设和说话风格。
+[![CI](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/ci.yml/badge.svg)](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/ci.yml)
+[![Release](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/release.yml/badge.svg)](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/release.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+跨平台 AI 网关与多通道唤醒框架：支持 **Docker 一键拉起**、**插件接口扩展（Plugin API v1.0）**、**Memory V2 长期记忆** 与 **CI 自动化测试/隐私门禁发版**。**先跑通 QQ 私聊**，再按需要加群聊、插件、长期记忆、提醒或本地 Agent。你可以自由改名字、人设和说话风格。
+
+## Docker 一键拉起（跨平台推荐）
+
+无需手动配置 Python 环境或双端口，一条命令即可运行网关并自带 `/health` 健康探针：
+
+```bash
+cp .env.example .env
+cp config.example.json active_brain.json
+cp persona.example.txt persona.txt
+# 编辑 .env（填入模型 API Key）与 active_brain.json（填入 owner_qq / bot_qq）
+
+# 1) 仅拉起星辉网关（连接宿主机已运行的 NapCat / OneBot）
+docker compose up -d
+
+# 2) 全栈一键拉起（网关 + NapCat OneBot v11 容器，记得在 .env 设 ONEBOT_API_URL=http://napcat:3000）
+docker compose --profile napcat up -d
+
+# 3) 可选：同时拉起星辉小屋 Web 面板（默认 8108 端口）
+docker compose --profile house up -d
+```
+
+> 说明：如需使用本机桌面 IDE（如 Antigravity）桥接模式，可将容器作为网关层并通过 `host.docker.internal` 桥接宿主机，或直接在宿主机运行。
 
 ## Windows 快速安装
 
@@ -80,6 +107,7 @@ py -3.13 install.py
 |---|---|---|
 | 完整版 | 将 `mode` 改为 `full`，仍启动 QQ 网关 | 使用原有聚合、群上下文、节律、消息存档和本地反射。部分本地能力依赖 Windows。文字模型不具备执行任意工具的能力 |
 | 记忆与星图 | 按 [记忆安装说明](self-memory/README.md) 建库并运行服务，再开 `enable_memory` | 本地 Node.js 24+ 与向量服务。主人私聊发送「记住：内容」才触发显式记录 |
+| 插件系统（Plugin API v1.0） | 在 `active_brain.json` 设 `enable_plugins: true`（或环境变量 `XINGHUI_ENABLE_PLUGINS=1`），将插件放进 `plugins/` | 支持命令插件（如内置 `/ping`、`/plugins`）、消息前后置钩子与 `ChannelPlugin` 平台适配器，单个插件异常自动隔离。详见 [插件开发指南](docs/plugins.md) |
 | Memory V2 总览记忆 | 运行 `python memory_v2.py show` / `note` / `forget` / `correct` / `backfill` / `search` | 维护 `data/memories_v2/memory_summary.md`（<=8.5KB 常驻总览）、`rollout_summaries/` 与防诈尸墓碑表，主控换窗自动注入 |
 | 日志异常哨兵 | 运行 `python log_sentinel.py --watch`（支持 `--once` / `--self-test` / `--status`） | 0-Token 增量监控核心日志，发现 Traceback 或高频接口异常时自动派单修复，内置冷却与熔断，无法自愈时经 `speak.py` 告警主人 |
 | 星辉小屋 | 在新终端运行 `python xinghui_house_server.py`，打开 [本地小屋](http://127.0.0.1:8108/) | 不配置声音模型也能打开，语音、桌宠等面板可能显示离线 |
@@ -99,4 +127,8 @@ py -3.13 install.py
 
 `data/` 内含会话、重试队列、日志及可选平台的本机状态。使用云模型时，待回答文本、上下文和召回片段会发给所选服务。换模型不会迁移旧供应商的本地历史。换机器人建议使用独立目录。请勿将运行目录整体打包转发。
 
-运行 `python scripts/regression_check.py` 和 `python scripts/privacy_audit.py` 做离线回归与当前文件检查。对打包产物运行 `python scripts/privacy_audit.py --archive release.zip` 可以检查 ZIP 中的全部文件，包括本地忽略项。检查只覆盖常见模式，不扫描 Git 历史，发布前仍需人工核对。发布时使用审核过的跟踪文件生成快照，不携带 `.git`、密钥、个人人设或运行数据。项目使用 [MIT 许可](LICENSE)。
+运行 `python scripts/regression_check.py` 和 `python scripts/privacy_audit.py` 做离线回归与当前文件检查。对打包产物运行 `python scripts/privacy_audit.py --archive release.zip` 可以检查 ZIP 中的全部文件，包括本地忽略项。检查只覆盖常见模式，不扫描 Git 历史，发布前仍需人工核对。
+
+仓库已配置完整的 CI/CD 发版节奏（见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)、[`.github/workflows/release.yml`](.github/workflows/release.yml)、[`CHANGELOG.md`](CHANGELOG.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)）：
+- 每次提交与 PR 自动在 Ubuntu/Windows 多 Python 版本下运行单测、回归检查、隐私审计门禁与 Docker 镜像冒烟构建。
+- 推送语义化版本标签（如 `v1.0.0`）自动重新验收测试、对干净的 `git archive` 发行包做二次隐私审计、生成 SHA256 校验和并发布 GitHub Release 与 GHCR 容器镜像。项目使用 [MIT 许可](LICENSE)。

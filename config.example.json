@@ -12,6 +12,8 @@
   "enable_bilibili": false,
   "enable_bilibili_public_actions": false,
   "enable_douyin": false,
+  "enable_plugins": false,
+  "enabled_plugins": [],
   "guardian_services": [
     "qq"
   ],

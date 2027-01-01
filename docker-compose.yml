@@ -1,0 +1,82 @@
+# XingHui One-Click Docker Compose Stack
+#
+# Quick start (connect to existing NapCat / OneBot on host):
+#   1. Copy .env.example -> .env and fill your model API key
+#   2. Copy config.example.json -> active_brain.json and set owner_qq / bot_qq
+#   3. docker compose up -d
+#
+# Full containerized stack (gateway + NapCat OneBot v11 container):
+#   docker compose --profile napcat up -d
+#
+# Optional web dashboard (XingHui House):
+#   docker compose --profile house up -d
+
+services:
+  xinghui-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: xinghui-connect-wakeup:latest
+    container_name: xinghui-gateway
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      XINGHUI_BASE_DIR: /app
+      XINGHUI_BIND_HOST: 0.0.0.0
+      # When using `--profile napcat`, set ONEBOT_API_URL=http://napcat:3000 in .env.
+      # When connecting to NapCat running on host, use http://host.docker.internal:3000.
+      ONEBOT_API_URL: ${ONEBOT_API_URL:-http://host.docker.internal:3000}
+      QQ_WEBHOOK_PORT: ${QQ_WEBHOOK_PORT:-8080}
+    ports:
+      - "${QQ_WEBHOOK_PORT:-8080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+      - ./active_brain.json:/app/active_brain.json:ro
+      - ./persona.txt:/app/persona.txt:ro
+      - ./plugins:/app/plugins:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  napcat:
+    image: mlikiowa/napcat-docker:latest
+    container_name: xinghui-napcat
+    profiles: ["napcat"]
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      NAPCAT_UID: 1000
+      NAPCAT_GID: 1000
+    ports:
+      - "${NAPCAT_HTTP_PORT:-3000}:3000"
+      - "${NAPCAT_WEBUI_PORT:-6099}:6099"
+    volumes:
+      - napcat_config:/app/napcat/config
+      - napcat_qq:/app/.config/QQ
+
+  xinghui-house:
+    image: xinghui-connect-wakeup:latest
+    container_name: xinghui-house
+    profiles: ["house"]
+    restart: unless-stopped
+    command: ["python", "-u", "xinghui_house_server.py"]
+    env_file:
+      - .env
+    environment:
+      XINGHUI_BASE_DIR: /app
+    ports:
+      - "${HOUSE_PORT:-8108}:8108"
+    volumes:
+      - ./data:/app/data
+      - ./active_brain.json:/app/active_brain.json:ro
+      - ./persona.txt:/app/persona.txt:ro
+
+volumes:
+  napcat_config:
+  napcat_qq:

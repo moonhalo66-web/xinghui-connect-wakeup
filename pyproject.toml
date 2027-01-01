@@ -1,0 +1,31 @@
+[project]
+name = "xinghui-connect-wakeup"
+version = "1.0.0"
+description = "Portable QQ OneBot v11 & multi-channel AI gateway with plugin architecture, Memory V2, and Docker deployment"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.9.0",
+    "requests>=2.31.0",
+    "websockets>=12.0",
+    "pillow>=10.0.0",
+    "numpy>=1.26.0",
+    "beautifulsoup4>=4.12.0",
+    "psutil>=5.9.0",
+    "python-dotenv>=1.0.0",
+    "filelock>=3.13",
+]
+
+[project.optional-dependencies]
+social = ["playwright>=1.48.0"]
+harness = ["deepseek-harness>=0.1.0"]
+
+[project.urls]
+Homepage = "https://github.com/moonhalo66-web/xinghui-connect-wakeup"
+Repository = "https://github.com/moonhalo66-web/xinghui-connect-wakeup"
+Issues = "https://github.com/moonhalo66-web/xinghui-connect-wakeup/issues"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
