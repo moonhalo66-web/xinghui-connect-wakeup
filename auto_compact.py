@@ -211,20 +211,13 @@ def _extract_transcript_records(cid: str, max_lines: int = 300) -> list[dict]:
                 mid_m = re.search(r"消息ID:\s*(\d+)", content)
                 mid = mid_m.group(1).strip() if mid_m else ""
                 body_start = content.find("正文:") + 3
-                body_tail = content[body_start:]
-                for stop_tok in (
-                    "\n附带图片文件",
-                    "\n【本群",
-                    "\n【星辉当前生命节律",
-                    "\n【主人身份",
-                    "\n【防冒充",
-                    "\n【冷档案馆",
-                    "\n【反复读",
-                    "\n回复规则",
-                ):
-                    stop_idx = body_tail.find(stop_tok)
-                    if stop_idx != -1:
-                        body_tail = body_tail[:stop_idx]
+                body_tail = content[body_start:].replace("\r\n", "\n")
+                m_stop = re.search(
+                    r"(?:^|\n)\s*(?:附带图片|【本群|【生命节律】|【星辉当前生命节律|【主人私聊】|【主人身份|【记忆参考|【记忆操作回执】|【看图避坑】|【防冒充|【冷档案馆|【反复读|回复规则)",
+                    body_tail,
+                )
+                if m_stop:
+                    body_tail = body_tail[:m_stop.start()]
                 body_clean = re.sub(r"\s+", " ", body_tail).strip()
                 if not body_clean or body_clean == "(空消息/纯媒体)":
                     continue
@@ -622,7 +615,13 @@ def compact_route(route_key: str, force: bool = False, threshold: int | None = N
     if route_key == "master":
         title = cfg.get("bot_name", "助手") + "·主控"
         default_model = str(cfg.get("master_model") or "")
-        init_prompt = xc.agent_context(route_key) + digest_block + "等待新消息。"
+        v2_block = ""
+        try:
+            import memory_v2 as _mv2
+            v2_block = _mv2.load_summary_for_prompt()
+        except Exception:
+            v2_block = ""
+        init_prompt = xc.agent_context(route_key) + v2_block + digest_block + "等待新消息。"
     else:
         is_non_owner_priv = route_key.startswith("private_") and route_key != f"private_{owner_qq_val}"
         title_hint = (

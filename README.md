@@ -80,6 +80,8 @@ py -3.13 install.py
 |---|---|---|
 | 完整版 | 将 `mode` 改为 `full`，仍启动 QQ 网关 | 使用原有聚合、群上下文、节律、消息存档和本地反射。部分本地能力依赖 Windows。文字模型不具备执行任意工具的能力 |
 | 记忆与星图 | 按 [记忆安装说明](self-memory/README.md) 建库并运行服务，再开 `enable_memory` | 本地 Node.js 24+ 与向量服务。主人私聊发送「记住：内容」才触发显式记录 |
+| Memory V2 总览记忆 | 运行 `python memory_v2.py show` / `note` / `forget` / `correct` / `backfill` / `search` | 维护 `data/memories_v2/memory_summary.md`（<=8.5KB 常驻总览）、`rollout_summaries/` 与防诈尸墓碑表，主控换窗自动注入 |
+| 日志异常哨兵 | 运行 `python log_sentinel.py --watch`（支持 `--once` / `--self-test` / `--status`） | 0-Token 增量监控核心日志，发现 Traceback 或高频接口异常时自动派单修复，内置冷却与熔断，无法自愈时经 `speak.py` 告警主人 |
 | 星辉小屋 | 在新终端运行 `python xinghui_house_server.py`，打开 [本地小屋](http://127.0.0.1:8108/) | 不配置声音模型也能打开，语音、桌宠等面板可能显示离线 |
 | 提醒与天气 | 新终端运行 `python reminder_daemon.py` | 早报需开 `enable_morning_briefing`。群天气需设置 `weather_group_id` 并允许该群。位置默认留空，不发起天气查询。实况可在 .env 填 `XINGHUI_WEATHER_STATION`，预报需填 `XINGHUI_WEATHER_LAT` 和 `XINGHUI_WEATHER_LON`。相应天气服务会收到站号或坐标，建议只填城市级位置 |
 | 群语料与主动互动 | 完整版分别设置 `enable_group_learning`、`enable_proactive` | 默认关闭。先征得参与者同意。自动处理好友申请另由 `enable_friend_requests` 控制 |
