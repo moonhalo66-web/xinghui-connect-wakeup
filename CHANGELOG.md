@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
 ### Added
 - **Modular Gateway Package (`gateway/`)**: Extracted OneBot v11 signature/authorization (`gateway/protocol.py`), HTTP app & health builder (`gateway/http_app.py`), and plugin dispatch bridge (`gateway/plugins_hook.py`) out of `xinghui_qq_bot.py` with full backwards compatibility.
 - **Unified CLI (`xinghui_cli.py`)**: Added `xinghui` console entry point (`version`, `configure`, `check`, `doctor`, `run`, `plugins`, `memory`, `audit`) and unit tests (`tests/test_cli.py`).
