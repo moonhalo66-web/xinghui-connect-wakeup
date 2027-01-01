@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-02
+
+### Added
+- **Memory V2 Two-Tier Hybrid Recall (`memory_v2.hybrid_recall`)**: Upgraded bilingual 2-gram search with strict tombstone filtering across summary, rollouts, and cold archives, plus reproducible 24-task offline benchmark (`scripts/benchmark_memory_v2.py`) reaching 24/24 (100.0%) with 97.7%–98.0% context compression.
+- **MCP Automatic Function-Calling Loop**: Added `mcp_bridge.run_openai_tool_loop` and opt-in `XINGHUI_ENABLE_MCP_TOOLS=1` integration in `openai_brain_adapter.py` for autonomous tool execution.
+- **International Open-Source Polish**: Added English documentation (`README.en.md`), security policy (`SECURITY.md`), and GitHub Issue / PR templates.
+
 ## [1.2.0] - 2027-01-02
 
 ### Added

@@ -59,13 +59,53 @@ def settings(name, cfg):
                 turns=max(1, min(100, int(section.get("max_turns", 20)))))
 
 
+def _mcp_tools_enabled() -> bool:
+    return os.getenv("XINGHUI_ENABLE_MCP_TOOLS", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def complete(opts, messages, timeout):
     if opts["name"] == "harness":
         import harness_bridge
         return harness_bridge.run(messages, opts, timeout)
+    claude = opts["name"] == "anthropic"
+    if not claude and _mcp_tools_enabled():
+        import asyncio
+        from mcp_bridge import McpToolRegistry, run_openai_tool_loop
+
+        reg = McpToolRegistry.from_config()
+        if reg.servers:
+            async def _run_with_mcp() -> str:
+                await reg.refresh()
+                if not reg.tools:
+                    return ""
+                url = opts["base"] + "/chat/completions"
+                headers = {"Authorization": "Bearer " + opts["key"]} if opts["key"] else {}
+
+                async def _call_llm(convo, tools):
+                    body = {"model": opts["model"], "messages": convo}
+                    if tools:
+                        body["tools"] = tools
+                    def _sync_post():
+                        with requests.Session() as session:
+                            if urlparse(url).hostname in LOCAL:
+                                session.trust_env = False
+                            return session.post(url, json=body, headers=headers, timeout=timeout, allow_redirects=False)
+                    r = await asyncio.to_thread(_sync_post)
+                    if r.status_code in (408, 429) or r.status_code >= 500:
+                        raise Retryable("模型服务暂时不可用")
+                    if r.status_code != 200:
+                        raise ValueError(f"模型返回 HTTP {r.status_code}，请检查服务和密钥")
+                    return r.json()["choices"][0]["message"]
+
+                ans, _ = await run_openai_tool_loop(_call_llm, messages, reg)
+                return ans
+
+            mcp_ans = asyncio.run(_run_with_mcp())
+            if mcp_ans:
+                return mcp_ans
+
     body = {"model": opts["model"], "messages": messages}
     headers = {}
-    claude = opts["name"] == "anthropic"
     if claude:
         url = opts["base"]
         if not url.endswith("/messages"):

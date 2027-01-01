@@ -296,3 +296,51 @@ class McpToolRegistry:
             ],
             "errors": dict(self._errors),
         }
+
+
+async def run_openai_tool_loop(
+    call_llm: Any,
+    messages: list[dict[str, Any]],
+    registry: McpToolRegistry,
+    *,
+    max_rounds: int = 4,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Execute an OpenAI-compatible automatic MCP function-calling loop.
+
+    `call_llm(messages, tools)` should return a raw OpenAI-style choice message dict
+    (`{"role": "assistant", "content": "...", "tool_calls": [...]}`).
+    Returns `(final_text, executed_tool_trace)`.
+    """
+    convo = list(messages)
+    tools = registry.to_openai_tools()
+    trace: list[dict[str, Any]] = []
+
+    for _ in range(max(1, max_rounds)):
+        assistant_msg = await call_llm(convo, tools)
+        tool_calls = assistant_msg.get("tool_calls") or []
+        if not tool_calls:
+            content = str(assistant_msg.get("content") or "").strip()
+            return content, trace
+
+        convo.append(assistant_msg)
+        for tc in tool_calls:
+            tc_id = str(tc.get("id") or "call_0")
+            fn = tc.get("function") or {}
+            fn_name = str(fn.get("name") or "")
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+            except Exception:
+                parsed_args = {}
+            try:
+                result = await registry.call_tool(fn_name, parsed_args)
+                output = json.dumps(result, ensure_ascii=False)
+                trace.append({"tool": fn_name, "ok": True, "result": result})
+            except Exception as exc:
+                output = json.dumps({"error": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False)
+                trace.append({"tool": fn_name, "ok": False, "error": str(exc)})
+            convo.append({"role": "tool", "tool_call_id": tc_id, "name": fn_name, "content": output})
+
+    # Final synthesis turn without further tool calls
+    final_msg = await call_llm(convo, [])
+    return str(final_msg.get("content") or "").strip(), trace

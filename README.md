@@ -1,5 +1,7 @@
 # XingHui · 平台接入与唤醒
 
+**简体中文** | [English](README.en.md)
+
 [![CI](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/ci.yml/badge.svg)](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/ci.yml)
 [![Release](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/release.yml/badge.svg)](https://github.com/moonhalo66-web/xinghui-connect-wakeup/actions/workflows/release.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
@@ -140,7 +142,7 @@ py -3.13 install.py
 | 完整版 | 将 `mode` 改为 `full`，仍启动 QQ 网关 | 使用原有聚合、群上下文、节律、消息存档和本地反射。部分本地能力依赖 Windows。文字模型不具备执行任意工具的能力 |
 | 记忆与星图 | 按 [记忆安装说明](self-memory/README.md) 建库并运行服务，再开 `enable_memory` | 本地 Node.js 24+ 与向量服务。主人私聊发送「记住：内容」才触发显式记录 |
 | Web 控制台与记忆面板 | 运行 `python xinghui_cli.py console`（或 `docker compose --profile console up -d`），访问 `http://127.0.0.1:8109/` | 可视化编辑配置、查看 Memory V2 常驻总览字节进度条、一键记/改/忘墓碑与查看插件/MCP 状态。密钥仅单向写入 `.env` 不回显，公网部署务必设置 `XINGHUI_CONSOLE_TOKEN` |
-| MCP 工具桥接 | 复制 `mcp_servers.example.json` 为 `mcp_servers.json` 并启用 `enable_plugins: true` | 兼容标准 MCP JSON-RPC 2.0（HTTP 与 stdio 两种传输），提供 `/mcp` 工具查看与主人专属 `/tool` 调用，支持导出 OpenAI Tool Schema。详见 [MCP 接入指南](docs/mcp.md) |
+| MCP 工具桥接 | 复制 `mcp_servers.example.json` 为 `mcp_servers.json` 并启用 `enable_plugins: true`（自动调用工具另设 `XINGHUI_ENABLE_MCP_TOOLS=1`） | 兼容标准 MCP JSON-RPC 2.0（HTTP 与 stdio 双传输），支持 `/mcp`、主人专属 `/tool` 与 OpenAI 自动 Function Calling 闭环。详见 [MCP 接入指南](docs/mcp.md) |
 | 插件系统（Plugin API v1.0） | 在 `active_brain.json` 设 `enable_plugins: true`（或环境变量 `XINGHUI_ENABLE_PLUGINS=1`），将插件放进 `plugins/` | 支持命令插件（如内置 `/ping`、`/plugins`、`/mcp`）、消息前后置钩子与 `ChannelPlugin` 平台适配器，单个插件异常自动隔离。详见 [插件开发指南](docs/plugins.md) |
 | Memory V2 总览记忆 | 运行 `python memory_v2.py show` / `note` / `forget` / `correct` / `backfill` / `search` | 维护 `data/memories_v2/memory_summary.md`（<=8.5KB 常驻总览）、`rollout_summaries/` 与防诈尸墓碑表，主控换窗自动注入 |
 | 日志异常哨兵 | 运行 `python log_sentinel.py --watch`（支持 `--once` / `--self-test` / `--status`） | 0-Token 增量监控核心日志，发现 Traceback 或高频接口异常时自动派单修复，内置冷却与熔断，无法自愈时经 `speak.py` 告警主人 |
@@ -157,6 +159,19 @@ py -3.13 install.py
 
 **范围说明**　仓库提供可运行的文字网关和扩展源码。第三方登录、模型账号、语音权重、浏览器环境和旧式外部任务桥需自行准备。仓库离线测试覆盖模拟收发与路由，无法替代你对真实服务的验证。
 
+## Memory V2 离线基准实测（可复现 24 题）
+
+随时运行 `python scripts/benchmark_memory_v2.py` 可复现以下对照结果（14 天 / 612 条合成跨会话语料，~97.8 KB 原文，4 维度 × 6 题）：
+
+| 方案 | 隐式偏好保持 | 活跃项目召回 | 防诈尸严格度 | 长尾冷细节 | 总分 (24) | 上下文压缩率 | P50 延迟 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **A. 无记忆（近 10 条滑窗）** | 0/6 (0.0%) | 0/6 (0.0%) | 3/6 (50.0%) | 0/6 (0.0%) | **3/24 (12.5%)** | 99.5% | 0.00 ms |
+| **B. 强双语 2-gram 纯检索 RAG** | 3/6 (50.0%) | 6/6 (100.0%) | 0/6 (0.0%) | 6/6 (100.0%) | **15/24 (62.5%)** | 99.8% | 3.81 ms |
+| **C. Memory V2（总览 + 双语 Rollout）** | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | **24/24 (100.0%)** | 98.0% | 6.04 ms |
+| **D. Memory V2 完整双层融合 (`hybrid_recall`)** | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | **24/24 (100.0%)** | 97.7% | 10.92 ms |
+
+> 注：本评测针对上下文检索与记忆系统层的确定性召回、防诈尸拦截和体积压缩比，非主观 LLM 打分。
+
 ## 数据与发布
 
 `data/` 内含会话、重试队列、日志及可选平台的本机状态。使用云模型时，待回答文本、上下文和召回片段会发给所选服务。换模型不会迁移旧供应商的本地历史。换机器人建议使用独立目录。请勿将运行目录整体打包转发。
@@ -165,4 +180,4 @@ py -3.13 install.py
 
 仓库已配置完整的 CI/CD 发版节奏（见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)、[`.github/workflows/release.yml`](.github/workflows/release.yml)、[`CHANGELOG.md`](CHANGELOG.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)）：
 - 每次提交与 PR 自动在 Ubuntu/Windows 多 Python 版本下运行单测、回归检查、隐私审计门禁与 Docker 镜像冒烟构建。
-- 推送语义化版本标签（如 `v1.0.0`）自动重新验收测试、对干净的 `git archive` 发行包做二次隐私审计、生成 SHA256 校验和并发布 GitHub Release 与 GHCR 容器镜像。项目使用 [MIT 许可](LICENSE)。
+- 推送语义化版本标签（如 `v1.3.0`）自动重新验收测试、对干净的 `git archive` 发行包做二次隐私审计、生成 SHA256 校验和并发布 GitHub Release 与 GHCR 容器镜像。安全漏洞与隐私边界详见 [SECURITY.md](SECURITY.md)。项目使用 [MIT 许可](LICENSE)。

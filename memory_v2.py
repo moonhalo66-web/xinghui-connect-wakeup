@@ -701,12 +701,36 @@ def backfill_recent_rollouts(days: int = 7) -> dict:
     return {"ok": True, "days": days, "created_count": len(created), "files": created}
 
 
+def _bilingual_tokens(text: str) -> set[str]:
+    """Extract English words and Chinese character bigrams for accurate bilingual recall."""
+    low = (text or "").lower()
+    en = set(re.findall(r"[a-z0-9_./-]{2,}", low))
+    zh: set[str] = set()
+    for chunk in re.findall(r"[\u4e00-\u9fff]+", low):
+        if len(chunk) == 1:
+            zh.add(chunk)
+        else:
+            for i in range(len(chunk) - 1):
+                zh.add(chunk[i : i + 2])
+    return en | zh
+
+
+def _is_tombstoned(text: str, tomb_claims: list[str]) -> bool:
+    if not text or not tomb_claims:
+        return False
+    low = text.lower()
+    return any(tc.lower() in low for tc in tomb_claims if tc)
+
+
 def search_rollouts(query: str, limit: int = 5) -> list[dict]:
     _ensure_dirs()
     q = (query or "").strip()
     if not q:
         return []
-    tokens = [t.lower() for t in re.split(r"[\s,，。！？;；:：/\\]+", q) if len(t) >= 2] or [q.lower()]
+    q_tokens = _bilingual_tokens(q)
+    if not q_tokens:
+        q_tokens = {q.lower()}
+    tomb_claims = [str(t.get("claim") or "") for t in load_tombstones()]
     hits = []
     for folder, kind in ((_rollout_dir(), "rollout"), (_notes_dir(), "note")):
         for p in sorted(folder.glob("*.md"), reverse=True):
@@ -717,16 +741,71 @@ def search_rollouts(query: str, limit: int = 5) -> list[dict]:
             score = 0
             matched_lines = []
             for idx, ln in enumerate(lines, 1):
-                ll = ln.lower()
-                c = sum(1 for tok in tokens if tok in ll)
+                if _is_tombstoned(ln, tomb_claims):
+                    continue
+                ln_tokens = _bilingual_tokens(ln)
+                c = len(q_tokens & ln_tokens)
                 if c > 0:
                     score += c
                     if len(matched_lines) < 3:
                         matched_lines.append(f"L{idx}: {ln.strip()[:140]}")
             if score > 0:
-                hits.append({"kind": kind, "file": f"{p.parent.name}/{p.name}", "score": score, "snippets": matched_lines})
+                hits.append({
+                    "kind": kind,
+                    "file": f"{p.parent.name}/{p.name}",
+                    "score": score,
+                    "snippets": matched_lines,
+                    "snippet": "\n".join(matched_lines),
+                })
     hits.sort(key=lambda x: (-x["score"], x["file"]))
     return hits[:limit]
+
+
+def hybrid_recall(
+    query: str,
+    *,
+    archive_messages: list[dict] | None = None,
+    limit: int = 5,
+    max_summary_bytes: int = MAX_SUMMARY_BYTES,
+) -> dict:
+    """Two-tier Memory V2 recall: persistent summary + tombstone-filtered deep archive/rollout search."""
+    tomb_claims = [str(t.get("claim") or "") for t in load_tombstones()]
+    summary = load_summary_for_prompt(max_bytes=max_summary_bytes)
+    if tomb_claims and summary:
+        summary = "\n".join(
+            ln for ln in summary.splitlines() if not _is_tombstoned(ln, tomb_claims)
+        )
+
+    deep_hits: list[dict] = []
+    q_tokens = _bilingual_tokens(query)
+
+    # Tier 2A: Rollouts & ad-hoc notes
+    for h in search_rollouts(query, limit=limit):
+        deep_hits.append({"source": h["file"], "score": h["score"], "text": h["snippet"]})
+
+    # Tier 2B: Cold archive messages (in-memory list or optional local archive)
+    if archive_messages and q_tokens:
+        scored = []
+        for idx, m in enumerate(archive_messages):
+            txt = str(m.get("text") or m.get("content") or "")
+            if not txt or _is_tombstoned(txt, tomb_claims):
+                continue
+            overlap = len(q_tokens & _bilingual_tokens(txt))
+            if overlap > 0:
+                scored.append((overlap, idx, txt))
+        scored.sort(key=lambda x: (-x[0], -x[1]))
+        for overlap, idx, txt in scored[:limit]:
+            deep_hits.append({"source": f"archive#{idx}", "score": overlap, "text": txt[:240]})
+
+    deep_hits.sort(key=lambda x: -x["score"])
+    top_deep = deep_hits[:limit]
+    deep_block = "\n".join(f"- [{h['source']}] {h['text']}" for h in top_deep)
+    combined = summary + (("\n\n[Deep Recall]\n" + deep_block) if deep_block else "")
+    return {
+        "summary": summary,
+        "deep_hits": top_deep,
+        "combined_context": combined,
+    }
 
 
 def main() -> int:

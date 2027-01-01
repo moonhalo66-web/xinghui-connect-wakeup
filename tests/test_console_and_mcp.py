@@ -156,6 +156,48 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(owner_res.handled)
             self.assertIn("15", owner_res.reply)
 
+            # Automatic OpenAI-compatible MCP function-calling loop
+            from mcp_bridge import run_openai_tool_loop
+
+            turn = {"n": 0}
+
+            async def fake_llm(convo, tools):
+                turn["n"] += 1
+                if turn["n"] == 1:
+                    self.assertTrue(any(t["function"]["name"] == "math__echo_sum" for t in tools))
+                    return {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {"name": "math__echo_sum", "arguments": '{"a": 10, "b": 32}'},
+                            }
+                        ],
+                    }
+                tool_msgs = [m for m in convo if m.get("role") == "tool"]
+                self.assertEqual(len(tool_msgs), 1)
+                self.assertIn("42", tool_msgs[0]["content"])
+                return {"role": "assistant", "content": "答案是 42"}
+
+            final_text, trace = await run_openai_tool_loop(fake_llm, [{"role": "user", "content": "10+32?"}], reg)
+            self.assertEqual(final_text, "答案是 42")
+            self.assertEqual(len(trace), 1)
+            self.assertTrue(trace[0]["ok"])
+
+    async def test_memory_v2_hybrid_recall_and_tombstones(self):
+        memory_v2.atomic_write_summary("# Profile\n- 偏好简洁硬核回复\n- 旧规则：回复结尾加波浪号\n")
+        memory_v2.forget_memory("旧规则：回复结尾加波浪号", reason="test", archive_l0=False)
+        archive = [
+            {"text": "硬件笔记：IMU采样频率设置为200Hz并使用互补滤波"},
+            {"text": "旧规则：回复结尾加波浪号"},
+        ]
+        res = memory_v2.hybrid_recall("IMU 采样频率", archive_messages=archive, limit=3)
+        self.assertIn("偏好简洁硬核回复", res["combined_context"])
+        self.assertIn("200Hz", res["combined_context"])
+        self.assertNotIn("波浪号", res["combined_context"])
+
 
 if __name__ == "__main__":
     unittest.main()
