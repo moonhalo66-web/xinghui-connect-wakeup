@@ -1,6 +1,6 @@
 [project]
 name = "xinghui-connect-wakeup"
-version = "2.0.0"
+version = "2.0.1"
 description = "Lean, privacy-first QQ OneBot v11 AI gateway with durable WAL queue, Plugin API v1.0, MCP tool loop, two-layer Memory V2 + SQLite FTS5 archive, Web Console, and Docker deployment"
 readme = "README.md"
 license = { file = "LICENSE" }

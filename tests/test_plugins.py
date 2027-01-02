@@ -178,7 +178,7 @@ class PluginSystemTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resp.status, 200)
             body = await resp.json()
             self.assertEqual(body["status"], "ok")
-            self.assertEqual(body["version"], "2.0.0")
+            self.assertEqual(body["version"], "2.0.1")
             self.assertIn("backend", body)
             self.assertIn("plugins", body)
             self.assertNotIn("owner_qq", body)

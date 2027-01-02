@@ -87,7 +87,7 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
             # 4. Status reflects updated values
             r_st = await client.get("/api/status")
             st_body = await r_st.json()
-            self.assertEqual(st_body["version"], "2.0.0")
+            self.assertEqual(st_body["version"], "2.0.1")
             self.assertEqual(st_body["bot_name"], "StarBot")
             self.assertTrue(st_body["enable_memory"])
             self.assertTrue(st_body["enable_archive"])

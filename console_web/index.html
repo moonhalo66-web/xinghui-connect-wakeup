@@ -682,7 +682,7 @@
 
     async function refreshAll() {
       const st = await api('/api/status');
-      const ver = st.version ? ('v' + st.version) : 'v2.0.0';
+      const ver = st.version ? ('v' + st.version) : 'v2.0.1';
       document.getElementById('statusBadge').textContent = `${st.bot_name} · ${ver} / ${st.backend}`;
       document.getElementById('mMode').textContent = `${ver} / ${st.backend}`;
       document.getElementById('mBotName').textContent = `当前角色：${st.bot_name} · 已归档 ${st.archive_messages || 0} 条`;

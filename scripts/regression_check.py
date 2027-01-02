@@ -130,7 +130,7 @@ def test_plugin_discovery() -> str:
 def test_cli_metadata() -> str:
     import xinghui_cli
 
-    assert xinghui_cli.VERSION == "2.0.0"
+    assert xinghui_cli.VERSION == "2.0.1"
     parser = xinghui_cli.build_parser()
     ns = parser.parse_args(["version", "--json"])
     assert ns.command == "version" and ns.json is True

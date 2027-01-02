@@ -26,7 +26,7 @@ def build_health_payload(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     pm = plugin_manager.get_plugin_manager()
     return {
         "status": "ok",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "backend": xc.backend(cfg),
         "plugins_enabled": plugin_manager.plugins_enabled(cfg),
         "plugins": [p["name"] for p in pm.list_plugins()],

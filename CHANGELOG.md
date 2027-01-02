@@ -6,11 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-### Security & CI Hardening
-- **Fail-Closed Non-Loopback Console Auth (`web_console.py`)**: Refuse binding to any non-loopback host (`0.0.0.0`, `::`, LAN IP) unless `XINGHUI_CONSOLE_TOKEN` is configured; switched token verification to constant-time `hmac.compare_digest` and restricted `docker-compose.yml` console port publish to `127.0.0.1`.
-- **Automated Release Notes Pipeline (`.github/workflows/release.yml`)**: Automatically extract the matching version section from `CHANGELOG.md` (with GHCR pull & `SHA256SUMS.txt` verification snippet) into GitHub Releases instead of publishing empty auto-generated changelog stubs.
+## [2.0.1] - 2027-01-02
+
+### Fixed (Install & Security Hardening / 冷装修复与安全加固)
+- **Clean-Room `install.py` Plugin Discovery (`plugin_manager.py`)**: Fall back to `xc.CODE / "plugins"` when `xc.ROOT / "plugins"` does not exist, fixing a bootstrap bug where fresh `python install.py` runs (which set `XINGHUI_BASE_DIR` to a temporary directory) failed to discover built-in plugins (`builtin_ping`, `builtin_mcp`).
+- **Fail-Closed Non-Loopback Console Auth (`web_console.py`, `docker-compose.yml`)**: Refuse binding the Web Console to any non-loopback host (`0.0.0.0`, `::`, LAN IP) with exit code `2` unless `XINGHUI_CONSOLE_TOKEN` is set; enforce runtime fail-closed `401` with constant-time `hmac.compare_digest` verification and restrict `docker-compose.yml` console port publish to `127.0.0.1`.
+- **Automated Release Notes Pipeline (`.github/workflows/release.yml`)**: Extract the matching version section from `CHANGELOG.md` (with GHCR pull command & `SHA256SUMS.txt` checksum block) into GitHub Releases automatically instead of publishing empty auto-generated changelog stubs.
 - **Clean-Room Cloud Install & Live Container E2E (`.github/workflows/ci.yml`)**: Added a clean-room archive install + live cross-process HTTP OneBot v11 E2E job and live Docker container health/auth verification in CI.
-- **Built-in Plugin Fallback under External `XINGHUI_BASE_DIR` (`plugin_manager.py`)**: Fall back to `xc.CODE / "plugins"` when `xc.ROOT / "plugins"` does not exist, fixing `install.py` clean-room bootstrap failure in `test_cli_plugins_json` and external data-directory deployments.
+- **Documentation Alignment (`README.md`, `README.en.md`)**: Tightened positioning wording and documented the non-loopback/Docker `XINGHUI_CONSOLE_TOKEN` requirement.
 
 ## [2.0.0] - 2027-01-02
 

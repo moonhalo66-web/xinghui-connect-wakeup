@@ -209,7 +209,7 @@ async def handle_status(request: web.Request) -> web.Response:
     return web.json_response(
         {
             "ok": True,
-            "version": "2.0.0",
+            "version": "2.0.1",
             "backend": xc.backend(cfg),
             "bot_name": cfg.get("bot_name", "助手"),
             "plugins_enabled": plugin_manager.plugins_enabled(cfg),

@@ -305,7 +305,7 @@ jobs:
             sleep 0.5
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18109/api/status)" = "401"
-          curl -fsS -H "X-Console-Token: ci-tok" http://127.0.0.1:18109/api/status | grep -q '"version": "2.0.0"'
+          curl -fsS -H "X-Console-Token: ci-tok" http://127.0.0.1:18109/api/status | grep -q '"version": "2.0.1"'
 
           # 3. Live gateway container boots and passes /health
           mkdir -p /tmp/ci-gw
