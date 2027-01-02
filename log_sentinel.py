@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from datetime import datetime
@@ -116,7 +117,7 @@ def _save_state(st: dict) -> None:
     xc.DATA.mkdir(parents=True, exist_ok=True)
     st["history"] = (st.get("history") or [])[-60:]
     p = _state_path()
-    tmp = p.with_suffix(f".{os.getpid()}.tmp")
+    tmp = p.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, p)
 
@@ -250,10 +251,35 @@ def _call_conv_service(method: str, body: dict, env: dict, timeout: float = 15.0
         return None
 
 
+def _read_conv_last_response(cid: str) -> tuple[str, str]:
+    """Read the latest assistant text response directly from the local conversation transcript."""
+    brain_root = Path.home() / ".gemini" / "antigravity" / "brain" / cid / ".system_generated" / "logs"
+    for fname in ("transcript_full.jsonl", "transcript.jsonl"):
+        tpath = brain_root / fname
+        if not tpath.is_file():
+            continue
+        try:
+            lines = tpath.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for ln in reversed(lines):
+            if '"PLANNER_RESPONSE"' not in ln:
+                continue
+            try:
+                obj = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            if obj.get("type") == "PLANNER_RESPONSE":
+                content = str(obj.get("content") or obj.get("response") or "").strip()
+                if content:
+                    return content, str(obj.get("model") or "")
+        break
+    return "", ""
+
+
 def dispatch_to_neon_healer(incident: dict, timeout: float = 240.0) -> tuple[str, str]:
     try:
         import antigravity_env
-        import memory_engine as _me
         env = antigravity_env.discover(verbose=False)
     except Exception as exc:
         return "ERROR", f"环境发现失败: {exc}"
@@ -294,7 +320,7 @@ def dispatch_to_neon_healer(incident: dict, timeout: float = 240.0) -> tuple[str
             st = _call_conv_service("GetConversation", {"conversationId": cid}, env, timeout=10.0)
             conv_st = (st.get("conversation") or st) if isinstance(st, dict) else {}
             run_state = str(((conv_st.get("state") or {}).get("runState")) or "").upper()
-            content, _m = _me._read_conv_last_response(cid) if hasattr(_me, "_read_conv_last_response") else ("", "")
+            content, _m = _read_conv_last_response(cid)
             if content:
                 last_reply = content.strip()
             if run_state == "RUN_STATE_IDLE":

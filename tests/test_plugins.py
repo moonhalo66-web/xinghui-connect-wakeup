@@ -184,6 +184,28 @@ class PluginSystemTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("owner_qq", body)
             self.assertNotIn("bot_qq", body)
 
+    async def test_run_incoming_plugins_passes_cfg_to_send_text(self):
+        from unittest.mock import patch
+        import openai_brain_adapter
+        import plugin_manager
+        from gateway.plugins_hook import run_incoming_plugins
+
+        pm = plugin_manager.get_plugin_manager()
+        old_plugins = list(pm._plugins)
+        try:
+            pm._plugins = [BuiltinPingPlugin()]
+            cfg = {"mode": "basic", "bot_name": "StarBot", "owner_qq": 11111, "enable_plugins": True}
+            raw_ev = {"message_type": "private", "user_id": 11111, "message_id": 9, "raw_message": "/ping"}
+            with patch.object(openai_brain_adapter, "send_text", return_value=True) as mock_send:
+                handled, _ = await run_incoming_plugins(raw_ev, cfg, group_id=0, user_id=11111)
+            self.assertTrue(handled)
+            mock_send.assert_called_once()
+            self.assertEqual(mock_send.call_args.args[0], ("private", 11111))
+            self.assertIn("pong", mock_send.call_args.args[1])
+            self.assertIs(mock_send.call_args.args[2], cfg)
+        finally:
+            pm._plugins = old_plugins
+
     def test_plugins_enabled_env_override(self):
         old = os.environ.get("XINGHUI_ENABLE_PLUGINS")
         try:

@@ -46,7 +46,8 @@ _VAULT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 MAX_SUMMARY_BYTES = 8500
 MAX_BACKUPS = 12
 MAX_SNAPSHOTS = 30
-_LAST_CAPTURE_CHECK_TS = 0.0
+_CAPTURE_THROTTLE_GUARD = threading.Lock()
+_LAST_CAPTURE_CHECK_BY_VAULT: dict[str, float] = {}
 
 _LOCAL_LOCKS_GUARD = threading.Lock()
 _LOCAL_LOCKS: dict[str, threading.RLock] = {}
@@ -894,6 +895,17 @@ def save_rollout_summary(cid: str, records: list[dict], use_llm: bool = True, *,
     return str(fpath)
 
 
+def _summary_has_exact_bullet(summary_text: str, heading: str, clean_text: str) -> bool:
+    norm_new = re.sub(r"\s+", " ", (clean_text or "").strip()).lower()
+    if not norm_new:
+        return True
+    for _, raw_ln in _extract_section_lines(summary_text, heading):
+        existing = re.sub(r"^-\s*(?:\[\d{4}-\d{2}-\d{2}\]\s*)?", "", raw_ln.strip())
+        if re.sub(r"\s+", " ", existing).strip().lower() == norm_new:
+            return True
+    return False
+
+
 def record_ad_hoc_note(
     text: str,
     section: str = "preferences",
@@ -925,7 +937,7 @@ def record_ad_hoc_note(
         if not cur:
             cur = "v2\n\n## User Profile\n\n## User Preferences\n\n## General Tips\n\n## What's in Memory\n"
 
-        if clean[:24] not in cur:
+        if not _summary_has_exact_bullet(cur, heading, clean):
             before_snap = create_snapshot(f"note_{sec_key}", vault_id=vid)
             working_cur = cur
             if auto_resolve_conflicts:
@@ -1051,8 +1063,14 @@ def consolidate_memory_summary(use_llm: bool = True, *, vault_id: str | None = N
         if cand and all(h in cand for h in _REQUIRED_HEADINGS) and utf8_len(cand) >= 120:
             merged = cand.strip()
 
-    if not merged:
-        if current_summary and pending_files:
+    if not merged and not (current_summary and pending_files):
+        return False, "无可用整合结果，保留原总览未改动"
+
+    with _file_lock(_lock_path(vid)):
+        if not merged:
+            fresh_summary = load_summary_text(vault_id=vid)
+            if not fresh_summary:
+                return False, "无可用整合结果，保留原总览未改动"
             add_lines = []
             for pf in reversed(pending_files[-6:]):
                 first_line = ""
@@ -1066,22 +1084,20 @@ def consolidate_memory_summary(use_llm: bool = True, *, vault_id: str | None = N
                     pass
                 add_lines.append(f"- `rollout_summaries/{pf.name}` — {first_line or '会话归档'}")
             heading = "## What's in Memory"
-            if heading in current_summary:
-                a, b = current_summary.split(heading, 1)
+            if heading in fresh_summary:
+                a, b = fresh_summary.split(heading, 1)
                 merged = a + heading + "\n\n" + "\n".join(add_lines) + "\n" + b.lstrip("\n")
             else:
-                merged = current_summary.rstrip() + f"\n\n{heading}\n\n" + "\n".join(add_lines) + "\n"
-        else:
-            return False, "无可用整合结果，保留原总览未改动"
-
-    with _file_lock(_lock_path(vid)):
+                merged = fresh_summary.rstrip() + f"\n\n{heading}\n\n" + "\n".join(add_lines) + "\n"
         before_snap = create_snapshot("consolidate", vault_id=vid)
         ok, nbytes = atomic_write_summary(merged, vault_id=vid)
         if ok:
-            done_set.update(p.name for p in pending_files)
-            st["consolidated_rollouts"] = sorted(done_set)[-200:]
-            st["last_consolidated_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            _save_state(st, vault_id=vid)
+            fresh_st = _load_state(vault_id=vid)
+            merged_done = set(fresh_st.get("consolidated_rollouts") or [])
+            merged_done.update(p.name for p in pending_files)
+            fresh_st["consolidated_rollouts"] = sorted(merged_done)[-200:]
+            fresh_st["last_consolidated_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            _save_state(fresh_st, vault_id=vid)
             append_audit_log(
                 "consolidate",
                 detail=f"consolidated {len(pending_files)} rollouts",
@@ -1133,6 +1149,7 @@ def forget_memory(claim: str, reason: str = "", archive_l0: bool = True, *, vaul
     archived_l0 = []
     sdb = _selfmem_db()
     if archive_l0 and vid == DEFAULT_VAULT_ID and len(kw) >= 4 and sdb.exists():
+        con = None
         try:
             con = sqlite3.connect(str(sdb), timeout=3.0)
             con.execute("PRAGMA busy_timeout=3000")
@@ -1145,9 +1162,11 @@ def forget_memory(claim: str, reason: str = "", archive_l0: bool = True, *, vaul
                 con.executemany("UPDATE docs SET status='archived' WHERE id=?", [(r[0],) for r in rows])
                 con.commit()
                 archived_l0 = [f"{r[1]} ({r[0]})" for r in rows]
-            con.close()
         except Exception:
             pass
+        finally:
+            if con is not None:
+                con.close()
 
     append_audit_log(
         "forget",
@@ -1300,6 +1319,8 @@ def revoke_message_by_id(
                             obj = json.loads(raw_p)
                         except json.JSONDecodeError:
                             continue
+                        if not isinstance(obj, dict):
+                            continue
                         if str(obj.get("message_id") or "") == mid and (not route or obj.get("session") == f"qq:{route}"):
                             del_obs.append((rid,))
                     if del_obs:
@@ -1315,6 +1336,8 @@ def revoke_message_by_id(
                         try:
                             obj = json.loads(raw_p)
                         except json.JSONDecodeError:
+                            continue
+                        if not isinstance(obj, dict):
                             continue
                         if str(obj.get("source_ref") or "").endswith(suffix):
                             del_cmds.append((oid,))
@@ -1353,12 +1376,15 @@ def revoke_message_by_id(
 
 
 def maybe_capture_recent_owner_chat(min_new_msgs: int = 16, idle_sec: float = 600.0, force: bool = False, *, vault_id: str | None = None) -> dict:
-    global _LAST_CAPTURE_CHECK_TS
     vid = normalize_vault_id(vault_id)
+    if vid != DEFAULT_VAULT_ID:
+        return {"skipped": True, "reason": "non-owner-vault-isolated"}
     now = time.time()
-    if not force and (now - _LAST_CAPTURE_CHECK_TS) < 300.0:
-        return {"skipped": True, "reason": "throttled"}
-    _LAST_CAPTURE_CHECK_TS = now
+    with _CAPTURE_THROTTLE_GUARD:
+        last_ts_chk = _LAST_CAPTURE_CHECK_BY_VAULT.get(vid, 0.0)
+        if not force and (now - last_ts_chk) < 300.0:
+            return {"skipped": True, "reason": "throttled"}
+        _LAST_CAPTURE_CHECK_BY_VAULT[vid] = now
 
     owner_route = _owner_route()
     adb = _archive_db()
@@ -1367,11 +1393,11 @@ def maybe_capture_recent_owner_chat(min_new_msgs: int = 16, idle_sec: float = 60
 
     st = _load_state(vault_id=vid)
     cursor = int(st.get("capture_cursor_msg_id") or 0)
+    con = None
     try:
         con = sqlite3.connect(f"file:{adb}?mode=ro", uri=True, timeout=3.0)
         if cursor <= 0:
             max_id = con.execute("SELECT COALESCE(MAX(id), 0) FROM messages WHERE route_key=?", (owner_route,)).fetchone()[0]
-            con.close()
             st["capture_cursor_msg_id"] = int(max_id)
             _save_state(st, vault_id=vid)
             return {"skipped": True, "reason": "cursor-initialized", "cursor": int(max_id)}
@@ -1379,9 +1405,11 @@ def maybe_capture_recent_owner_chat(min_new_msgs: int = 16, idle_sec: float = 60
             "SELECT id, ts, sender_name, role, content FROM messages WHERE route_key=? AND id>? ORDER BY id ASC LIMIT 40",
             (owner_route, cursor),
         ).fetchall()
-        con.close()
     except Exception as exc:
         return {"skipped": True, "reason": f"db-err:{exc}"}
+    finally:
+        if con is not None:
+            con.close()
 
     if not rows:
         return {"skipped": True, "reason": "no-new-msgs"}
@@ -1439,18 +1467,23 @@ def maybe_capture_recent_owner_chat(min_new_msgs: int = 16, idle_sec: float = 60
 def backfill_recent_rollouts(days: int = 7, *, vault_id: str | None = None, route_key: str = "") -> dict:
     vid = normalize_vault_id(vault_id)
     _ensure_dirs(vid)
-    target_route = str(route_key or "").strip() or _owner_route()
+    explicit_route = str(route_key or "").strip()
+    if vid != DEFAULT_VAULT_ID and not explicit_route:
+        return {"ok": False, "reason": "route-key-required-for-vault"}
+    target_route = explicit_route or _owner_route()
     adb = _archive_db()
     if not target_route or not adb.exists():
         return {"ok": False, "reason": "no-archive-or-owner"}
     cutoff = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d")
     con = sqlite3.connect(f"file:{adb}?mode=ro", uri=True, timeout=3.0)
-    rows = con.execute(
-        "SELECT substr(date_str, 1, 10) AS day, sender_name, role, content "
-        "FROM messages WHERE route_key=? AND substr(date_str, 1, 10) >= ? ORDER BY id ASC",
-        (target_route, cutoff),
-    ).fetchall()
-    con.close()
+    try:
+        rows = con.execute(
+            "SELECT substr(date_str, 1, 10) AS day, sender_name, role, content "
+            "FROM messages WHERE route_key=? AND substr(date_str, 1, 10) >= ? ORDER BY id ASC",
+            (target_route, cutoff),
+        ).fetchall()
+    finally:
+        con.close()
 
     by_day: dict[str, list[dict]] = {}
     for day, sname, role, content in rows:

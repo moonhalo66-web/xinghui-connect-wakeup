@@ -213,6 +213,42 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bad_port.status, 400)
             bad_int = await client.post("/api/config", json={"config": {"owner_qq": "not-a-number"}})
             self.assertEqual(bad_int.status, 400)
+            bad_bool = await client.post("/api/config", json={"config": {"owner_qq": True}})
+            self.assertEqual(bad_bool.status, 400)
+            bad_mode = await client.post("/api/config", json={"config": {"mode": "invalid"}})
+            self.assertEqual(bad_mode.status, 400)
+            bad_json = await client.post("/api/config", data="{broken", headers={"Content-Type": "application/json"})
+            self.assertEqual(bad_json.status, 400)
+            bad_arr = await client.post("/api/memory/note", json=["not-a-dict"])
+            self.assertEqual(bad_arr.status, 400)
+            bad_env = await client.post("/api/config", json={"secrets": {"OPENAI_API_KEY": "abc\nINJECTED=1"}})
+            self.assertEqual(bad_env.status, 400)
+            csrf_blocked = await client.post(
+                "/api/memory/note",
+                json={"text": "evil"},
+                headers={"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+            )
+            self.assertEqual(csrf_blocked.status, 403)
+            short_forget = await client.post("/api/memory/forget", json={"claim": "a"})
+            self.assertEqual(short_forget.status, 400)
+            self.assertFalse((await short_forget.json())["ok"])
+
+    async def test_memory_v2_prefix_notes_and_vault_isolation(self):
+        prefix = "这是一个超过二十四个字的共同前缀用于验证不会被截断误吞"
+        r1 = memory_v2.record_ad_hoc_note(prefix + "：旧版本使用 Flask", section="preferences", also_sync_l0=False)
+        self.assertTrue(r1["ok"])
+        r2 = memory_v2.record_ad_hoc_note(prefix + "：新版本改为 FastAPI", section="preferences", also_sync_l0=False)
+        self.assertTrue(r2["ok"])
+        summary = memory_v2.load_summary_text()
+        self.assertIn("FastAPI", summary)
+
+        # Non-owner vault must never read or backfill owner's private chat archive
+        cap = memory_v2.maybe_capture_recent_owner_chat(force=True, vault_id="guest_demo")
+        self.assertTrue(cap.get("skipped"))
+        self.assertEqual(cap.get("reason"), "non-owner-vault-isolated")
+        bf = memory_v2.backfill_recent_rollouts(days=7, vault_id="guest_demo")
+        self.assertFalse(bf.get("ok"))
+        self.assertEqual(bf.get("reason"), "route-key-required-for-vault")
 
 
 if __name__ == "__main__":

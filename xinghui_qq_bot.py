@@ -885,6 +885,24 @@ async def _is_route_thinking(route_key: str, check_ls: bool = True) -> bool:
     return age < 35.0
 
 
+def _redact_archive_text(text: str) -> str:
+    if not text:
+        return ""
+    try:
+        import memory_v2 as _mv2
+        return _mv2.redact_secrets(text)
+    except Exception:
+        return str(text)
+
+
+def _revoke_memory_for_recalled_msg(recalled_id: int | str, route_key: str) -> dict:
+    try:
+        import memory_v2 as _mv2
+        return _mv2.revoke_message_by_id(recalled_id, route_key=route_key, source="qq_recall")
+    except Exception as exc:
+        return {"ok": False, "error": type(exc).__name__}
+
+
 def _prune_mid_turn_inbox_recalled(recalled_id: int) -> None:
     for rk in list(_mid_turn_inbox.keys()):
         before = _mid_turn_inbox.get(rk) or []
@@ -1922,7 +1940,7 @@ async def _forward_aggregated_inner(items: list[dict]):
             _ca.archive_message(
                 route_key=route_key,
                 sender_name=sender,
-                content=own_text_only or display_content,
+                content=_redact_archive_text(own_text_only or display_content),
                 role="user",
                 sender_id=str(user_id),
                 msg_id=str(last_msg_id or ""),
@@ -2083,6 +2101,8 @@ async def async_handle_notice(data: dict):
             recalled_id = int(recalled_id)
             recalled_message_ids.append(recalled_id)
             mark_message_recalled(recalled_id)
+            _recall_route = f"group_{group_id}" if group_id else (f"private_{user_id}" if user_id else "")
+            asyncio.create_task(asyncio.to_thread(_revoke_memory_for_recalled_msg, recalled_id, _recall_route))
 
             # 1. 立即从正在等待防抖发送的聚合队列与思考中插话槽中彻底抹除该消息！
             _prune_mid_turn_inbox_recalled(recalled_id)
@@ -2261,7 +2281,11 @@ async def handle_onebot_event(request: web.Request) -> web.Response:
             return web.json_response({})
     if cfg.get("mode", "basic") == "basic":
         if post_type == "notice" and data.get("notice_type") in ("friend_recall", "group_recall"):
-            mark_message_recalled(data.get("message_id"))
+            rec_mid = data.get("message_id")
+            mark_message_recalled(rec_mid)
+            if rec_mid:
+                rec_route = f"group_{gid}" if gid else (f"private_{uid}" if uid else "")
+                asyncio.create_task(asyncio.to_thread(_revoke_memory_for_recalled_msg, rec_mid, rec_route))
         if post_type == "message":
             await gateway_queue.accept(data, cfg)
         return web.json_response({})
@@ -2332,7 +2356,7 @@ async def _record_mid_turn(route_key: str, owner_qq: int, rendered: list) -> Non
         try:
             import chat_archive as _ca_mid
             await asyncio.to_thread(
-                _ca_mid.archive_message, route_key=route_key, sender_name=sname, content=line_txt,
+                _ca_mid.archive_message, route_key=route_key, sender_name=sname, content=_redact_archive_text(line_txt),
                 role="user", sender_id=str(ev.get("user_id") or 0), msg_id=str(mid or ""),
             )
         except Exception as exc:

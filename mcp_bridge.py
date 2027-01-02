@@ -155,6 +155,7 @@ class McpClient:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=env,
+            limit=4 * 1024 * 1024,
         )
         try:
             init_msg = json.dumps(
@@ -169,11 +170,11 @@ class McpClient:
                     },
                 }
             )
+            initialized_notif = json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
             req_msg = json.dumps(payload)
             assert proc.stdin is not None and proc.stdout is not None
-            proc.stdin.write((init_msg + "\n" + req_msg + "\n").encode("utf-8"))
+            proc.stdin.write((init_msg + "\n" + initialized_notif + "\n" + req_msg + "\n").encode("utf-8"))
             await proc.stdin.drain()
-            proc.stdin.close()
 
             target_id = payload["id"]
             deadline = asyncio.get_running_loop().time() + self.server.timeout_sec
@@ -194,6 +195,11 @@ class McpClient:
                     return msg.get("result", {})
             raise RuntimeError(f"MCP stdio server {self.server.name!r} closed without response")
         finally:
+            if proc.stdin is not None and not proc.stdin.is_closing():
+                try:
+                    proc.stdin.close()
+                except Exception:
+                    pass
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
@@ -329,7 +335,8 @@ async def run_openai_tool_loop(
             fn_name = str(fn.get("name") or "")
             raw_args = fn.get("arguments") or "{}"
             try:
-                parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                parsed = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                parsed_args = dict(parsed) if isinstance(parsed, dict) else {}
             except Exception:
                 parsed_args = {}
             try:

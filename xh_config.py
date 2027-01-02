@@ -7,7 +7,32 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    def load_dotenv(dotenv_path=None, override=False, interpolate=False, encoding="utf-8-sig"):
+        """Minimal zero-dependency fallback when python-dotenv is not installed."""
+        path = Path(dotenv_path) if dotenv_path else Path(".env")
+        if not path.is_file():
+            return False
+        try:
+            lines = path.read_text(encoding=encoding, errors="replace").splitlines()
+        except OSError:
+            return False
+        for raw in lines:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            if key.startswith("export "):
+                key = key[7:].strip()
+            val = val.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1]
+            if key and (override or key not in os.environ):
+                os.environ[key] = val
+        return True
 
 CODE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("XINGHUI_BASE_DIR") or CODE).expanduser().resolve()

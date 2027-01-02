@@ -26,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from datetime import datetime
@@ -59,12 +60,20 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
+    tmp = f"{_STATE_FILE}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
         os.makedirs(os.path.dirname(_STATE_FILE), exist_ok=True)
-        with open(_STATE_FILE, "w", encoding="utf-8") as f:
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, _STATE_FILE)
     except Exception:
         pass
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 def _transcript_path(cid: str) -> str:
@@ -706,7 +715,7 @@ def compact_route(route_key: str, force: bool = False, threshold: int | None = N
             latest_cfg["master_conversation_id"] = new_cid
             owner_qq_key = f"private_{latest_cfg.get('owner_qq', owner_qq_val)}"
             latest_cfg["sessions"][owner_qq_key] = new_cid
-        tmp_path = f"{brain_wakeup.ACTIVE_BRAIN_FILE}.{os.getpid()}.tmp"
+        tmp_path = f"{brain_wakeup.ACTIVE_BRAIN_FILE}.{os.getpid()}.{threading.get_ident()}.tmp"
         with open(tmp_path, "w", encoding="utf-8") as wf:
             json.dump(latest_cfg, wf, ensure_ascii=False, indent=2)
         os.replace(tmp_path, brain_wakeup.ACTIVE_BRAIN_FILE)

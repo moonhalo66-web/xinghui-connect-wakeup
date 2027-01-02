@@ -29,6 +29,7 @@ import os
 import re
 import sqlite3
 import sys
+import threading
 import time
 from collections import Counter
 from datetime import datetime
@@ -310,10 +311,17 @@ def store_blob(text: str) -> str:
     os.makedirs(subdir, exist_ok=True)
     path = os.path.join(subdir, f"{sha}.txt")
     if not os.path.exists(path):
-        tmp_path = f"{path}.{os.getpid()}.tmp"
-        with open(tmp_path, "wb") as f:
-            f.write(raw)
-        os.replace(tmp_path, path)
+        tmp_path = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp_path, "wb") as f:
+                f.write(raw)
+            os.replace(tmp_path, path)
+        finally:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
     return sha
 
 

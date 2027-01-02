@@ -364,7 +364,7 @@
           <hr class="divider" />
           <label for="memSearchInput">检索 Rollout 历史摘要（支持中文双语 2-gram）</label>
           <div class="inline-group">
-            <input id="memSearchInput" placeholder="输入关键词回车检索..." onkeydown="if(event.key==='Enter')searchMemory()" />
+            <input id="memSearchInput" placeholder="输入关键词回车检索..." onkeydown="if(event.key==='Enter')document.getElementById('btnSearchMem').click()" />
             <button class="btn btn-secondary" id="btnSearchMem" onclick="withBtn(this, searchMemory)">
               <span class="spinner"></span><span>检索</span>
             </button>
@@ -553,9 +553,26 @@
       el.setAttribute('aria-checked', String(!cur));
     }
 
-    async function api(url, opts) {
-      const res = await fetch(url, opts);
-      const data = await res.json();
+    function getConsoleToken() {
+      try {
+        const q = new URLSearchParams(location.search).get('token');
+        if (q && q.trim()) {
+          sessionStorage.setItem('xh_console_token', q.trim());
+          return q.trim();
+        }
+        return (sessionStorage.getItem('xh_console_token') || '').trim();
+      } catch {
+        return '';
+      }
+    }
+
+    async function api(url, opts = {}) {
+      const tok = getConsoleToken();
+      const headers = Object.assign({}, opts.headers || {}, tok ? {'X-Console-Token': tok} : {});
+      const res = await fetch(url, Object.assign({}, opts, { headers }));
+      const raw = await res.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch { data = { error: raw.slice(0, 160) }; }
       if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
       return data;
     }
@@ -580,7 +597,7 @@
             <span class="item-name">${esc(t.claim)}</span>
             <span class="pill danger">${esc(t.reason || 'forgotten')}</span>
           </div>
-          <div class="item-desc">${esc(t.created_at || '')}</div>
+          <div class="item-desc">${esc(t.at || t.created_at || '')}${t.superseded_by ? ` · 替换为：${esc(t.superseded_by)}` : ''}</div>
         </div>
       `).join('');
     }

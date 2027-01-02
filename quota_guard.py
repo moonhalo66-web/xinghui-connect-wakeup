@@ -78,14 +78,20 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
+    tmp = f"{STATE_FILE}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
         os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
-        tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, indent=2)
         os.replace(tmp, STATE_FILE)
     except Exception:
         pass
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 def is_route_exempt(route_key: str, owner_qq: int | str = 0, owner_bili: int | str = "") -> bool:

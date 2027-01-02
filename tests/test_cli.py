@@ -92,6 +92,14 @@ class UnifiedCliTests(unittest.TestCase):
         names = [p["name"] for p in data["plugins"]]
         self.assertIn("builtin_ping", names)
 
+    def test_cli_memory_forwards_leading_flags(self):
+        from unittest.mock import patch
+
+        with patch.object(xinghui_cli, "_run_script", return_value=0) as run_mock:
+            rc = xinghui_cli.main(["memory", "--vault", "work", "stats"])
+        self.assertEqual(rc, 0)
+        run_mock.assert_called_once_with("memory_v2.py", ["--vault", "work", "stats"])
+
     def test_static_gate_and_repo_map(self):
         from scripts import repo_map, static_gate
 

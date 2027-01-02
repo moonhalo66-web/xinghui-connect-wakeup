@@ -53,7 +53,7 @@ async def run_incoming_plugins(
             from openai_brain_adapter import send_text
 
             target = ("group", group_id) if group_id else ("private", user_id)
-            await asyncio.to_thread(send_text, target, p_res.reply)
+            await asyncio.to_thread(send_text, target, p_res.reply, cfg)
         return True, data
 
     if p_res.modified_text is not None and p_res.modified_text != p_event.text:
