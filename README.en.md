@@ -45,7 +45,7 @@ docker compose up -d
 # 2) Full containerized stack (Gateway + NapCat OneBot v11)
 docker compose --profile napcat up -d
 
-# 3) Zero-Config Web Setup & Memory V2 Visual Console (http://127.0.0.1:8109)
+# 3) Zero-Config Web Setup & Memory V2 Visual Console (set XINGHUI_CONSOLE_TOKEN in .env first; bound to host 127.0.0.1:8109)
 docker compose --profile console up -d
 ```
 

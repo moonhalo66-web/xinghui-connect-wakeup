@@ -7,7 +7,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-`xinghui-connect-wakeup` v2.0 是一个**收敛、极简、隐私优先**的 QQ OneBot v11 AI 网关框架，仅依赖 **4 个纯 Python 运行时包**（`aiohttp`、`requests`、`python-dotenv`、`filelock`），内置：
+`xinghui-connect-wakeup` v2.0 是一个**收敛、轻量可控、隐私优先**的 QQ OneBot v11 AI 网关框架，仅依赖 **4 个纯 Python 运行时包**（`aiohttp`、`requests`、`python-dotenv`、`filelock`），内置：
 
 - **异步 OneBot v11 网关与可靠队列**：HMAC `X-Signature` 校验、群/私聊严格白名单、SQLite WAL 持久化防丢队列、防抖合并追发、仅对模型推理超时重试、撤回消息实时中断与抹除。
 - **多模型后端 + 标准 MCP 工具闭环**：支持 DeepSeek、通义千问 (Qwen)、Claude (Anthropic)、OpenAI 兼容接口与本地 Ollama，支持通过标准 MCP JSON-RPC 2.0（HTTP / stdio）挂载外部工具。
@@ -65,7 +65,7 @@ docker compose up -d
 # 或全栈拉起（网关 + NapCat OneBot v11 容器，记得在 .env 设 ONEBOT_API_URL=http://napcat:3000）
 docker compose --profile napcat up -d
 
-# 可选：拉起零配置 Web 向导与 Memory V2 可视化面板（http://127.0.0.1:8109）
+# 可选：拉起零配置 Web 向导与 Memory V2 可视化面板（先在 .env 设置 XINGHUI_CONSOLE_TOKEN；宿主机仅绑 127.0.0.1:8109）
 docker compose --profile console up -d
 ```
 
@@ -113,7 +113,7 @@ py -3.13 install.py
 | **MCP 工具桥接** | 复制 `mcp_servers.example.json` 为 `mcp_servers.json` 并开插件；自动工具循环另设 `XINGHUI_ENABLE_MCP_TOOLS=1` | 兼容标准 MCP JSON-RPC 2.0（HTTP & stdio）。详见 [MCP 接入指南](docs/mcp.md) |
 | **Layer-1 Memory V2 长期记忆** | `enable_memory: true` | 无需 Node.js。主人私聊发「记住：内容」直接写入内置 Memory V2 并在私聊系统提示中自动注入；支持 Web 面板与 CLI 管理；如需外接本地 HTTP 记忆桥可另设 `SELF_MEMORY_API` |
 | **Layer-2 SQLite FTS5 会话归档** | `enable_archive: true` | 按路由隔离落盘到 `data/chat_archive.db`，落盘前自动脱敏密钥；收到撤回通知时实时抹除为 `[已撤回]` 并同步从 FTS 索引清除 |
-| **零配置 Web 控制台** | `xinghui console`（或 `docker compose --profile console up -d`） | 默认仅监听 `127.0.0.1:8109`，密钥单向写入 `.env` 不回显，带同源 CSRF 校验与可选 `XINGHUI_CONSOLE_TOKEN` |
+| **零配置 Web 控制台** | `xinghui console`（或 `docker compose --profile console up -d`） | 默认仅监听 `127.0.0.1:8109`；密钥单向写入 `.env` 不回显，带同源 CSRF 校验，监听非本机地址或 Docker 启动时强制要求 `XINGHUI_CONSOLE_TOKEN` |
 
 ## 安全边界与工程质量门禁
 

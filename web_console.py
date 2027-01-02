@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import json
 import os
+import sys
 import threading
 import uuid
 from pathlib import Path
@@ -49,15 +51,39 @@ EDITABLE_CONFIG_FIELDS = (
 )
 
 
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+REQUIRE_TOKEN_KEY: web.AppKey[bool] = web.AppKey("require_token", bool)
+
+
+def is_loopback_host(host: str) -> bool:
+    normalized = str(host or "").strip().lower().strip("[]")
+    return normalized in LOOPBACK_HOSTS
+
+
+def validate_bind_security(host: str, token: str | None = None) -> None:
+    resolved_token = (os.getenv("XINGHUI_CONSOLE_TOKEN", "") if token is None else token).strip()
+    if not is_loopback_host(host) and not resolved_token:
+        raise ValueError(
+            f"Refusing to bind Web Console to non-loopback host '{host}' without XINGHUI_CONSOLE_TOKEN. "
+            "Set XINGHUI_CONSOLE_TOKEN in .env/environment or bind to 127.0.0.1."
+        )
+
+
 def _check_console_auth(request: web.Request) -> None:
     token = os.getenv("XINGHUI_CONSOLE_TOKEN", "").strip()
+    require_token = bool(request.app.get(REQUIRE_TOKEN_KEY, False))
     if not token:
+        if require_token:
+            raise web.HTTPUnauthorized(
+                text=json.dumps({"ok": False, "error": "console_token_required"}),
+                content_type="application/json",
+            )
         return
     provided = request.headers.get("X-Console-Token", "").strip()
     auth = request.headers.get("Authorization", "").strip()
     if auth.lower().startswith("bearer "):
         provided = auth[7:].strip()
-    if provided != token:
+    if not provided or not hmac.compare_digest(provided, token):
         raise web.HTTPUnauthorized(
             text=json.dumps({"ok": False, "error": "unauthorized"}),
             content_type="application/json",
@@ -374,8 +400,9 @@ async def handle_mcp(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, **reg.snapshot()})
 
 
-def create_console_app() -> web.Application:
+def create_console_app(require_token: bool = False) -> web.Application:
     app = web.Application()
+    app[REQUIRE_TOKEN_KEY] = bool(require_token)
     app.router.add_get("/", handle_index)
     app.router.add_get("/api/status", handle_status)
     app.router.add_get("/api/config", handle_get_config)
@@ -395,8 +422,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default=os.getenv("XINGHUI_CONSOLE_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.getenv("XINGHUI_CONSOLE_PORT", "8109")))
     args = parser.parse_args(argv)
+    try:
+        validate_bind_security(args.host)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr, flush=True)
+        return 2
+    require_token = not is_loopback_host(args.host)
     print(f"XingHui Web Console -> http://{args.host}:{args.port}/", flush=True)
-    web.run_app(create_console_app(), host=args.host, port=args.port, print=None)
+    web.run_app(create_console_app(require_token=require_token), host=args.host, port=args.port, print=None)
     return 0
 
 

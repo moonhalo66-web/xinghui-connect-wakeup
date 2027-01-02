@@ -21,7 +21,7 @@ from scripts import privacy_audit
 
 class Contracts(unittest.TestCase):
     def setUp(self):
-        home = tempfile.TemporaryDirectory()
+        home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(home.cleanup)
         root = Path(home.name)
         replacements = patch.multiple(

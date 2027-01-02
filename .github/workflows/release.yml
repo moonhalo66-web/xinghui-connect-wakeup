@@ -70,10 +70,47 @@ jobs:
           sha256sum "${{ steps.meta.outputs.archive }}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_TAG"].strip()
+          ver = tag[1:] if tag.startswith("v") else tag
+          repo = os.environ["REPO_SLUG"].strip()
+          changelog_path = Path("CHANGELOG.md")
+          changelog = changelog_path.read_text(encoding="utf-8") if changelog_path.is_file() else ""
+          pattern = re.compile(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", re.M | re.S)
+          match = pattern.search(changelog)
+          if match and match.group(1).strip():
+              parts = [match.group(1).strip()]
+              sha_path = Path("dist/SHA256SUMS.txt")
+              if sha_path.is_file():
+                  sha = sha_path.read_text(encoding="utf-8").strip()
+                  parts.append(
+                      f"### Install & Verify\n\n```bash\ndocker pull ghcr.io/{repo.lower()}:{tag}\n```\n\n```text\n{sha}\n```"
+                  )
+              Path("dist/RELEASE_NOTES.md").write_text("\n\n".join(parts) + "\n", encoding="utf-8")
+              has_notes = "true"
+          else:
+              has_notes = "false"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"has_notes={has_notes}\n")
+          PY
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
+          body_path: ${{ steps.notes.outputs.has_notes == 'true' && 'dist/RELEASE_NOTES.md' || '' }}
           generate_release_notes: true
           files: |
             dist/${{ steps.meta.outputs.archive }}

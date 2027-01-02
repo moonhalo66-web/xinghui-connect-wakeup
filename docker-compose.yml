@@ -8,7 +8,7 @@
 # Full containerized stack (gateway + NapCat OneBot v11 container):
 #   docker compose --profile napcat up -d
 #
-# Optional Zero-Config Web & Memory V2 Console:
+# Optional Zero-Config Web & Memory V2 Console (set XINGHUI_CONSOLE_TOKEN in .env first):
 #   docker compose --profile console up -d
 
 services:
@@ -65,6 +65,7 @@ services:
     container_name: xinghui-console
     profiles: ["console"]
     restart: unless-stopped
+    # Binds 0.0.0.0 inside container (published to host 127.0.0.1 only); requires XINGHUI_CONSOLE_TOKEN in .env.
     command: ["python", "-u", "web_console.py", "--host", "0.0.0.0", "--port", "8109"]
     env_file:
       - .env
@@ -73,7 +74,7 @@ services:
       XINGHUI_CONSOLE_HOST: 0.0.0.0
       XINGHUI_CONSOLE_PORT: 8109
     ports:
-      - "${CONSOLE_PORT:-8109}:8109"
+      - "127.0.0.1:${CONSOLE_PORT:-8109}:8109"
     volumes:
       - ./data:/app/data
       - ./active_brain.json:/app/active_brain.json

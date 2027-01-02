@@ -139,6 +139,8 @@
   - `class Bridge` [request, submit_command, prepare]
 
 ## `web_console.py`
+  - `def is_loopback_host(host)`
+  - `def validate_bind_security(host, token)`
   - `async def handle_index(_)`
   - `async def handle_status(request)`
   - `async def handle_get_config(request)`
@@ -150,7 +152,7 @@
   - `async def handle_memory_search(request)`
   - `async def handle_plugins(request)`
   - `async def handle_mcp(request)`
-  - `def create_console_app()`
+  - `def create_console_app(require_token)`
   - `def main(argv)`
 
 ## `xinghui_cli.py`

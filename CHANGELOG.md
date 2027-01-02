@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security & CI Hardening
+- **Fail-Closed Non-Loopback Console Auth (`web_console.py`)**: Refuse binding to any non-loopback host (`0.0.0.0`, `::`, LAN IP) unless `XINGHUI_CONSOLE_TOKEN` is configured; switched token verification to constant-time `hmac.compare_digest` and restricted `docker-compose.yml` console port publish to `127.0.0.1`.
+- **Automated Release Notes Pipeline (`.github/workflows/release.yml`)**: Automatically extract the matching version section from `CHANGELOG.md` (with GHCR pull & `SHA256SUMS.txt` verification snippet) into GitHub Releases instead of publishing empty auto-generated changelog stubs.
+- **Clean-Room Cloud Install & Live Container E2E (`.github/workflows/ci.yml`)**: Added a clean-room archive install + live cross-process HTTP OneBot v11 E2E job and live Docker container health/auth verification in CI.
+
 ## [2.0.0] - 2027-01-02
 
 ### Changed (Architecture Convergence)
@@ -17,6 +22,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Lean Runtime Footprint**: Slimmed `xinghui_qq_bot.py` (~150 lines) and reduced runtime dependencies from 9 packages to **4 core packages** (`aiohttp`, `requests`, `python-dotenv`, `filelock`).
 - **Unified Web Console & CLI**: Removed the legacy `basic`/`full` mode split and duplicate dashboard service (`xinghui-house`); consolidated controls (`enable_plugins`, `enable_memory`, `enable_archive`) into `web_console.py` and `xinghui_cli.py` (`v2.0.0`).
 - **Honest Documentation**: Removed the synthetic `24/24` self-authored benchmark table from READMEs and tightened all config templates (`config.example.json`, `.env.example`), Docker Compose, and CI workflows to match the v2.0 architecture.
+
+### Upgrading from v1.x
+- **Removed modules**: Users relying on embedded Node `self-memory`, `xinghui-house`, voice/TTS, or Qzone/Douyin/Bilibili automations should stay on `v1.3.0`.
+- **Config migration**: Remove legacy `mode` (`basic` / `full`) keys from `active_brain.json` and explicitly set `"enable_plugins": true`, `"enable_memory": true`, or `"enable_archive": true` for any opt-in subsystem you use (all `enable_*` flags default to `false` in `v2.0`).
+- **Docker Compose**: Replace `--profile house` / `xinghui-house` with `docker compose --profile console up -d` (after setting `XINGHUI_CONSOLE_TOKEN` in `.env`), then verify with `xinghui check && xinghui doctor`.
 
 ## [1.3.0] - 2027-01-02
 

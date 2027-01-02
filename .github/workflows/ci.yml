@@ -61,8 +61,221 @@ jobs:
           PYTHONUTF8: "1"
         run: python scripts/privacy_audit.py
 
+  clean-room-e2e:
+    name: Clean-Room Archive Install & Live HTTP E2E
+    runs-on: ubuntu-latest
+    needs: test-and-audit
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Package & extract clean stranger ZIP outside git
+        run: |
+          mkdir -p /tmp/stranger-zip /tmp/stranger-app
+          git archive --format=zip -o /tmp/stranger-zip/xinghui.zip HEAD
+          python -m zipfile -e /tmp/stranger-zip/xinghui.zip /tmp/stranger-app
+
+      - name: Run full install.py bootstrap from scratch
+        working-directory: /tmp/stranger-app
+        env:
+          PYTHONUTF8: "1"
+        run: python install.py
+
+      - name: Run live cross-process OneBot v11 + Memory V2 + Archive E2E
+        working-directory: /tmp/stranger-app
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          /tmp/stranger-app/.venv/bin/python - <<'PY'
+          import hashlib
+          import hmac
+          import json
+          import os
+          import subprocess
+          import threading
+          import time
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          import requests
+
+          app_dir = Path("/tmp/stranger-app")
+          secret = "ci-wh-sec"
+          sent = []
+          llm_prompts = []
+
+          class MockOneBot(BaseHTTPRequestHandler):
+              def log_message(self, *args):
+                  pass
+              def do_POST(self):
+                  length = int(self.headers.get("Content-Length", "0"))
+                  body = json.loads(self.rfile.read(length).decode("utf-8"))
+                  if self.path == "/send_msg":
+                      sent.append(body)
+                  resp = json.dumps({"status": "ok", "retcode": 0, "data": {"message_id": 900 + len(sent)}}).encode()
+                  self.send_response(200)
+                  self.send_header("Content-Type", "application/json")
+                  self.send_header("Content-Length", str(len(resp)))
+                  self.end_headers()
+                  self.wfile.write(resp)
+
+          class MockLLM(BaseHTTPRequestHandler):
+              def log_message(self, *args):
+                  pass
+              def do_POST(self):
+                  length = int(self.headers.get("Content-Length", "0"))
+                  body = json.loads(self.rfile.read(length).decode("utf-8"))
+                  llm_prompts.append(body)
+                  sys_msg = body["messages"][0]["content"]
+                  reply = "已收到深空主题偏好" if "深空主题" in sys_msg else "未检测到记忆注入"
+                  resp = json.dumps({"choices": [{"message": {"role": "assistant", "content": reply}}]}).encode()
+                  self.send_response(200)
+                  self.send_header("Content-Type", "application/json")
+                  self.send_header("Content-Length", str(len(resp)))
+                  self.end_headers()
+                  self.wfile.write(resp)
+
+          ob_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockOneBot)
+          llm_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockLLM)
+          ob_port = ob_srv.server_address[1]
+          llm_port = llm_srv.server_address[1]
+          threading.Thread(target=ob_srv.serve_forever, daemon=True).start()
+          threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+
+          cfg = {
+              "brain_backend": "openai",
+              "owner_qq": 11001,
+              "bot_qq": 11002,
+              "bot_name": "XingHui",
+              "onebot_api": f"http://127.0.0.1:{ob_port}",
+              "qq_webhook_port": 18103,
+              "allowed_groups": [],
+              "allowed_private": [],
+              "enable_plugins": True,
+              "enable_memory": True,
+              "enable_archive": True,
+          }
+          (app_dir / "active_brain.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+          (app_dir / "persona.txt").write_text("简洁回复。", encoding="utf-8")
+          (app_dir / ".env").write_text(
+              f"OPENAI_BASE_URL=http://127.0.0.1:{llm_port}/v1\n"
+              "OPENAI_API_KEY=ci-key\n"
+              "OPENAI_MODEL=ci-model\n"
+              f"ONEBOT_WEBHOOK_SECRET={secret}\n",
+              encoding="utf-8",
+          )
+
+          env = dict(os.environ, XINGHUI_BASE_DIR=str(app_dir), XINGHUI_BIND_HOST="127.0.0.1")
+          proc = subprocess.Popen([str(app_dir / ".venv/bin/python"), "xinghui_qq_bot.py"], cwd=app_dir, env=env)
+
+          def post_event(payload: dict, sig_override: str | None = None):
+              raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+              sig = sig_override if sig_override is not None else "sha1=" + hmac.new(secret.encode(), raw, hashlib.sha1).hexdigest()
+              return requests.post(
+                  "http://127.0.0.1:18103/",
+                  data=raw,
+                  headers={"Content-Type": "application/json", "X-Signature": sig},
+                  timeout=10,
+              )
+
+          def wait_sent(expected: int, timeout: float = 12.0):
+              deadline = time.time() + timeout
+              while time.time() < deadline:
+                  if len(sent) >= expected:
+                      return
+                  time.sleep(0.2)
+              raise AssertionError(f"Expected {expected} sent messages, got {len(sent)}: {sent}")
+
+          try:
+              for _ in range(40):
+                  try:
+                      if requests.get("http://127.0.0.1:18103/health", timeout=1).status_code == 200:
+                          break
+                  except requests.RequestException:
+                      time.sleep(0.25)
+              else:
+                  raise AssertionError("Gateway failed to start /health")
+
+              # 1. Invalid HMAC rejected
+              r_bad = post_event({"post_type": "message"}, sig_override="sha1=deadbeef")
+              assert r_bad.status_code == 401, r_bad.status_code
+
+              # 2. Unlisted group ignored
+              r_grp = post_event({
+                  "post_type": "message", "message_type": "group", "self_id": 11002,
+                  "group_id": 200000001, "user_id": 11001, "message_id": 1001,
+                  "raw_message": "/ping", "message": [{"type": "text", "data": {"text": "/ping"}}],
+              })
+              assert r_grp.status_code == 200
+              time.sleep(0.5)
+              assert len(sent) == 0, f"Unlisted group should not reply: {sent}"
+
+              # 3. Owner /ping plugin 0-token direct reply
+              r_ping = post_event({
+                  "post_type": "message", "message_type": "private", "self_id": 11002,
+                  "user_id": 11001, "message_id": 1002,
+                  "raw_message": "/ping", "message": [{"type": "text", "data": {"text": "/ping"}}],
+              })
+              assert r_ping.status_code == 200
+              wait_sent(1)
+              assert "pong" in sent[0]["message"][0]["data"]["text"].lower()
+
+              # 4. Owner Memory V2 write command
+              r_mem = post_event({
+                  "post_type": "message", "message_type": "private", "self_id": 11002,
+                  "user_id": 11001, "message_id": 1003,
+                  "raw_message": "记住：冷装测试偏好深空主题",
+                  "message": [{"type": "text", "data": {"text": "记住：冷装测试偏好深空主题"}}],
+              })
+              assert r_mem.status_code == 200
+              wait_sent(2)
+
+              # 5. Owner question -> Memory V2 injected -> LLM reply -> archived in FTS5
+              r_ask = post_event({
+                  "post_type": "message", "message_type": "private", "self_id": 11002,
+                  "user_id": 11001, "message_id": 1004,
+                  "raw_message": "请确认冷装主题配置",
+                  "message": [{"type": "text", "data": {"text": "请确认冷装主题配置"}}],
+              })
+              assert r_ask.status_code == 200
+              wait_sent(3)
+              assert "深空主题偏好" in sent[2]["message"][0]["data"]["text"], sent[2]
+
+              search1 = subprocess.check_output(
+                  [str(app_dir / ".venv/bin/python"), "xinghui_cli.py", "archive", "search", "冷装主题配置"],
+                  cwd=app_dir, env=env, text=True,
+              )
+              assert "冷装主题配置" in search1, search1
+
+              # 6. Recall notice -> live SQLite FTS5 redaction
+              r_rec = post_event({
+                  "post_type": "notice", "notice_type": "friend_recall", "self_id": 11002,
+                  "user_id": 11001, "message_id": 1004,
+              })
+              assert r_rec.status_code == 200
+              time.sleep(0.8)
+              search2 = subprocess.check_output(
+                  [str(app_dir / ".venv/bin/python"), "xinghui_cli.py", "archive", "search", "冷装主题配置"],
+                  cwd=app_dir, env=env, text=True,
+              )
+              assert "冷装主题配置" not in search2, search2
+              print("Clean-room live HTTP E2E passed (6/6 scenarios)!")
+          finally:
+              proc.terminate()
+              try:
+                  proc.wait(timeout=5)
+              except subprocess.TimeoutExpired:
+                  proc.kill()
+              ob_srv.shutdown()
+              llm_srv.shutdown()
+          PY
+
   docker-build:
-    name: Docker Image Smoke Build
+    name: Docker Image & Live Container E2E
     runs-on: ubuntu-latest
     needs: test-and-audit
     steps:
@@ -72,6 +285,39 @@ jobs:
       - name: Build Docker image
         run: docker build -t xinghui-connect-wakeup:ci .
 
-      - name: Verify container imports & health module
+      - name: Verify container imports & live console/gateway endpoints
         run: |
-          docker run --rm xinghui-connect-wakeup:ci python -c "import xinghui_qq_bot, xinghui_cli, web_console, chat_archive, memory_v2, gateway_queue, openai_brain_adapter, plugin_api, plugin_manager, mcp_bridge, safety_guard, task_guard; print('container smoke ok')"
+          docker run --rm xinghui-connect-wakeup:ci python -c "import xinghui_qq_bot, xinghui_cli, web_console, chat_archive, memory_v2, gateway_queue, openai_brain_adapter, plugin_api, plugin_manager, mcp_bridge, safety_guard, task_guard; print('container imports ok')"
+
+          # 1. Fail-closed check: non-loopback console without XINGHUI_CONSOLE_TOKEN must exit non-zero
+          set +e
+          docker run --rm xinghui-connect-wakeup:ci python web_console.py --host 0.0.0.0 --port 8109
+          rc=$?
+          set -e
+          test "$rc" -eq 2
+
+          # 2. Live console container with token enforces 401 -> 200
+          docker run -d --name ci-console -p 127.0.0.1:18109:8109 -e XINGHUI_CONSOLE_TOKEN=ci-tok xinghui-connect-wakeup:ci python -u web_console.py --host 0.0.0.0 --port 8109
+          trap 'docker rm -f ci-console ci-gateway >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18109/api/status || true)
+            if [ "$code" = "401" ]; then break; fi
+            sleep 0.5
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18109/api/status)" = "401"
+          curl -fsS -H "X-Console-Token: ci-tok" http://127.0.0.1:18109/api/status | grep -q '"version": "2.0.0"'
+
+          # 3. Live gateway container boots and passes /health
+          mkdir -p /tmp/ci-gw
+          printf '{"brain_backend":"deepseek","owner_qq":11001,"bot_qq":11002,"bot_name":"XingHui","onebot_api":"http://127.0.0.1:3000","qq_webhook_port":8080,"allowed_groups":[],"allowed_private":[]}\n' > /tmp/ci-gw/active_brain.json
+          printf 'DEEPSEEK_API_KEY=ci-key\n' > /tmp/ci-gw/.env
+          docker run -d --name ci-gateway -p 127.0.0.1:18080:8080 --env-file /tmp/ci-gw/.env -e XINGHUI_BIND_HOST=0.0.0.0 -v /tmp/ci-gw/active_brain.json:/app/active_brain.json:ro xinghui-connect-wakeup:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/health | grep -q '"status": "ok"'; then
+              echo "Live Docker E2E passed!"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          docker logs ci-gateway
+          exit 1

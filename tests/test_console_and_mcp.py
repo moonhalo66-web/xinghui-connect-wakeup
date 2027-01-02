@@ -22,7 +22,7 @@ from plugins.builtin_mcp import BuiltinMcpPlugin
 
 class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory(prefix="xinghui_console_")
+        self._tmp = tempfile.TemporaryDirectory(prefix="xinghui_console_", ignore_cleanup_errors=True)
         self.root = Path(self._tmp.name)
         self.patches = [
             patch.object(xc, "ROOT", self.root),
@@ -100,6 +100,25 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await client.get("/api/status")).status, 401)
                 ok_resp = await client.get("/api/status", headers={"X-Console-Token": "top-secret"})
                 self.assertEqual(ok_resp.status, 200)
+
+    async def test_console_non_loopback_requires_token_fail_closed(self):
+        # Loopback without token is allowed; non-loopback without token must fail closed
+        web_console.validate_bind_security("127.0.0.1", "")
+        web_console.validate_bind_security("localhost", "")
+        web_console.validate_bind_security("::1", "")
+        with self.assertRaises(ValueError):
+            web_console.validate_bind_security("0.0.0.0", "")
+        with self.assertRaises(ValueError):
+            web_console.validate_bind_security("192.168.1.10", "")
+        web_console.validate_bind_security("0.0.0.0", "strong-token")
+
+        with patch.dict(os.environ, {"XINGHUI_CONSOLE_TOKEN": ""}):
+            self.assertEqual(web_console.main(["--host", "0.0.0.0", "--port", "8109"]), 2)
+            strict_app = web_console.create_console_app(require_token=True)
+            async with TestClient(TestServer(strict_app)) as client:
+                resp = await client.get("/api/status")
+                self.assertEqual(resp.status, 401)
+                self.assertEqual((await resp.json())["error"], "console_token_required")
 
     async def test_mcp_http_bridge_discovery_call_and_plugin_guard(self):
         async def fake_mcp_handler(request: web.Request) -> web.Response:
