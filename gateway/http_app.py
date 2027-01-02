@@ -26,7 +26,7 @@ def build_health_payload(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     pm = plugin_manager.get_plugin_manager()
     return {
         "status": "ok",
-        "mode": cfg.get("mode", "basic"),
+        "version": "2.0.0",
         "backend": xc.backend(cfg),
         "plugins_enabled": plugin_manager.plugins_enabled(cfg),
         "plugins": [p["name"] for p in pm.list_plugins()],
@@ -40,14 +40,10 @@ async def handle_health(request: web.Request) -> web.Response:
 def create_gateway_app(
     *,
     onebot_handler: Handler,
-    pre_speak_check_handler: Handler,
-    pre_speak_ack_handler: Handler,
     health_handler: Handler = handle_health,
 ) -> web.Application:
     """Assemble the aiohttp gateway application with standard routes."""
     app = web.Application()
     app.router.add_get("/health", health_handler)
     app.router.add_post("/", onebot_handler)
-    app.router.add_post("/internal/pre_speak_check", pre_speak_check_handler)
-    app.router.add_post("/internal/pre_speak_ack", pre_speak_ack_handler)
     return app

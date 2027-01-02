@@ -1,12 +1,5 @@
-# Core async gateway & HTTP
+# Minimal v2.0 runtime dependencies
 aiohttp>=3.9.0
 requests>=2.31.0
-websockets>=12.0
-
-# Optional media / voice / web utilities
-pillow>=10.0.0
-numpy>=1.26.0
-beautifulsoup4>=4.12.0
-psutil>=5.9.0
 python-dotenv>=1.0.0
 filelock>=3.13

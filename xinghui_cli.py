@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Unified command-line entry point for XingHui (`python xinghui_cli.py` or `xinghui`)."""
+"""Unified command-line entry point for XingHui v2.0 (`python xinghui_cli.py` or `xinghui`)."""
 from __future__ import annotations
 
 import argparse
@@ -11,7 +11,7 @@ from pathlib import Path
 import plugin_manager
 import xh_config as xc
 
-VERSION = "1.3.0"
+VERSION = "2.0.0"
 ROOT = Path(__file__).resolve().parent
 
 
@@ -59,7 +59,7 @@ def _cmd_audit(_: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="xinghui",
-        description="Unified CLI for XingHui gateway, plugins, Memory V2, diagnostics, and audits.",
+        description="Unified CLI for XingHui gateway, plugins, Memory V2, archive, diagnostics, and audits.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -93,6 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_mem.add_argument("mem_args", nargs=argparse.REMAINDER, help="Arguments passed to memory_v2.py")
     p_mem.set_defaults(func=lambda a: _run_script("memory_v2.py", a.mem_args or ["show"]))
 
+    p_arc = sub.add_parser("archive", help="Forward subcommands to Layer-2 SQLite FTS5 archive (describe, search, window)")
+    p_arc.add_argument("arc_args", nargs=argparse.REMAINDER, help="Arguments passed to chat_archive.py")
+    p_arc.set_defaults(func=lambda a: _run_script("chat_archive.py", a.arc_args or ["describe"]))
+
     p_aud = sub.add_parser("audit", help="Run regression checks, AST static gate, and privacy audit")
     p_aud.set_defaults(func=_cmd_audit)
 
@@ -107,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if raw_argv and raw_argv[0] == "memory":
         return int(_run_script("memory_v2.py", raw_argv[1:] or ["show"]))
+    if raw_argv and raw_argv[0] == "archive":
+        return int(_run_script("chat_archive.py", raw_argv[1:] or ["describe"]))
     parser = build_parser()
     args = parser.parse_args(raw_argv)
     return int(args.func(args))

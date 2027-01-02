@@ -1,21 +1,21 @@
-"""Isolation, routing and delivery contracts. No account or API key required."""
-from pathlib import Path
+"""Isolation, routing, delivery, and setup contracts for XingHui v2.0."""
+from __future__ import annotations
+
 import json
 import os
 import tempfile
-import threading
-from http.server import ThreadingHTTPServer
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
-import xh_config as xc
-import safety_guard as guard
 import gateway_queue as jobs
-import brain_wakeup as wake
+import memory_v2
 import openai_brain_adapter as api
+import safety_guard as guard
+import setup_assistant
 import switch_brain
-import xinghui_guardian
+import xh_config as xc
 from scripts import privacy_audit
 
 
@@ -24,13 +24,19 @@ class Contracts(unittest.TestCase):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         root = Path(home.name)
-        replacements = patch.multiple(xc, ROOT=root, DATA=root / "data", CONFIG=root / "active_brain.json")
+        replacements = patch.multiple(
+            xc,
+            ROOT=root,
+            DATA=root / "data",
+            CONFIG=root / "active_brain.json",
+        )
         replacements.start()
         self.addCleanup(replacements.stop)
-        self.cfg = dict(owner_qq=11111, bot_qq=22222, brain_backend="ollama", allowed_groups=[33333],
-                        enable_douyin=True, owner_douyin_name="tester", owner_douyin_id="abc",
-                        enable_bilibili=True, owner_bilibili_id="44444")
-        xc.CONFIG.write_text(json.dumps(self.cfg))
+        mem_patch = patch.object(memory_v2, "BASE_DIR", root)
+        mem_patch.start()
+        self.addCleanup(mem_patch.stop)
+        self.cfg = dict(owner_qq=11111, bot_qq=22222, brain_backend="ollama", allowed_groups=[33333])
+        xc.CONFIG.write_text(json.dumps(self.cfg), encoding="utf-8")
         clean = patch.dict(os.environ, {"OLLAMA_MODEL": "test"}, clear=True)
         clean.start()
         self.addCleanup(clean.stop)
@@ -38,31 +44,18 @@ class Contracts(unittest.TestCase):
     def test_owner_is_current_and_never_zero(self):
         sample = "主人，RTX 4090"
         for invalid in [0, "0", None, "", -1, False]:
-            xc.CONFIG.write_text(json.dumps(dict(self.cfg, owner_qq=invalid)))
+            xc.CONFIG.write_text(json.dumps(dict(self.cfg, owner_qq=invalid)), encoding="utf-8")
             for uid in [invalid, "0", 0, None]:
                 redacted = guard.sanitize_public_text(sample, "qq_private", target_id=uid)
                 self.assertNotIn("主人", redacted.text)
                 self.assertNotIn("RTX", redacted.text)
         for owner, other in [(11111, 12345), (12345, 11111)]:
-            xc.CONFIG.write_text(json.dumps(dict(self.cfg, owner_qq=owner)))
+            xc.CONFIG.write_text(json.dumps(dict(self.cfg, owner_qq=owner)), encoding="utf-8")
             self.assertEqual(guard.sanitize_public_text(sample, "qq_private", target_id=str(owner)).text, sample)
             self.assertNotIn("RTX", guard.sanitize_public_text(sample, "qq_private", target_id=other).text)
             self.assertNotIn("RTX", guard.sanitize_public_text(sample, "qq_group", target_id=owner).text)
             key = "sk-" + "test-" * 6
             self.assertNotIn(key, guard.sanitize_public_text(key, "qq_private", target_id=owner).text)
-
-    def test_social_owner_uses_exact_id_only(self):
-        for channel, field, uid in [("douyin", "owner_douyin_id", "abc"), ("bilibili", "owner_bilibili_id", "44444")]:
-            name = self.cfg["owner_douyin_name"]
-            official = guard.sanitize_public_text("主人 RTX 4090", channel, name, uid)
-            self.assertIn("Owner", official.text)
-            self.assertNotIn("RTX", official.text)
-            for wrong in [0, "0", "", None, uid + "x", name]:
-                self.assertNotIn("Owner", guard.sanitize_public_text("主人", channel, name, wrong).text)
-            xc.CONFIG.write_text(json.dumps(dict(self.cfg, **{field: "0"})))
-            self.assertNotIn("Owner", guard.sanitize_public_text("主人", channel, name, "0").text)
-            self.assertNotIn("Owner", guard.sanitize_public_text("主人", channel, name, uid).text)
-            xc.CONFIG.write_text(json.dumps(self.cfg))
 
     def test_owner_negation_is_local(self):
         for phrase in ["谁是主人", "哪来的主人", "什么主人", "没有主人", "才不叫主人"]:
@@ -73,14 +66,17 @@ class Contracts(unittest.TestCase):
 
     def test_guard_denial_sends_nothing_and_writes_no_history(self):
         for result in [guard.SanitizeResult("非空", blocked=True, block_reason="测试规则"), guard.SanitizeResult("  ")]:
-            with patch.object(guard, "sanitize_public_text", return_value=result) as check, \
-                    patch.object(api, "complete", return_value="原始私信"), \
-                    patch.object(api.requests.Session, "post") as post, self.assertLogs(api.__name__) as log:
-                ok, _ = api.deliver("消息", "douyin_private_abc", channel="douyin")
+            with (
+                patch.object(api, "sanitize_public_text", return_value=result) as check,
+                patch.object(api, "complete", return_value="原始消息"),
+                patch.object(api.requests.Session, "post") as post,
+                self.assertLogs(api.__name__) as log,
+            ):
+                ok, _ = api.deliver("消息", "group_33333", channel="qq")
                 self.assertFalse(ok)
-                self.assertEqual(check.call_args.kwargs["target_name"], "tester")
-                self.assertEqual(check.call_args.kwargs["target_id"], "abc")
-                self.assertNotIn("原始私信", str(log.output))
+                self.assertEqual(check.call_args.kwargs["channel"], "qq_group")
+                self.assertEqual(check.call_args.kwargs["target_id"], 33333)
+                self.assertNotIn("原始消息", str(log.output))
                 if result.blocked:
                     self.assertIn("测试规则", str(log.output))
                 post.assert_not_called()
@@ -103,10 +99,12 @@ class Contracts(unittest.TestCase):
     def test_queue_wal_and_partial_recall_at_send(self):
         route = "private_11111"
         recalled = set()
+
         def generate(body, route, **kwargs):
             recalled.add(71)
             self.assertFalse(kwargs["before_send"]())
             return False, "deferred"
+
         with patch.object(jobs, "DEBOUNCE", 0), patch.object(jobs, "is_message_recalled", side_effect=recalled.__contains__):
             jobs.enqueue(self.cfg, route, [71], "撤回")
             jobs.enqueue(self.cfg, route, [72], "保留")
@@ -131,11 +129,17 @@ class Contracts(unittest.TestCase):
             xc.validate(cfg)
 
     def test_qwen_ignores_other_providers(self):
-        os.environ.update(OPENAI_BASE_URL="https://api.deepseek.com/v1", OPENAI_MODEL="other",
-                          OPENAI_API_KEY="other", DASHSCOPE_API_KEY="qwen-test")
+        os.environ.update(
+            OPENAI_BASE_URL="https://api.deepseek.com/v1",
+            OPENAI_MODEL="other",
+            OPENAI_API_KEY="other",
+            DASHSCOPE_API_KEY="qwen-test",
+        )
         opts = api.settings("qwen", {"openai_backend": {"model": "unrelated"}})
-        self.assertEqual((opts["base"], opts["model"], opts["key"]),
-                         ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen-test"))
+        self.assertEqual(
+            (opts["base"], opts["model"], opts["key"]),
+            ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen-test"),
+        )
         del os.environ["DASHSCOPE_API_KEY"]
         with self.assertRaises(ValueError):
             api.settings("qwen", {})
@@ -144,20 +148,19 @@ class Contracts(unittest.TestCase):
         with self.assertRaises(ValueError):
             api.settings("deepseek", {})
         with self.assertRaises(ValueError):
-            api.settings("openai", {"openai_backend": dict(base_url="https://api.deepseek.com/v1",
-                                                           model="test", api_key="test")})
+            api.settings(
+                "openai",
+                {"openai_backend": dict(base_url="https://api.deepseek.com/v1", model="test", api_key="test")},
+            )
 
-    def test_separate_platforms(self):
-        for channel, route, expected in [
-            ("qq", "private_11111", ("private", 11111)), ("qq", "group_33333", ("group", 33333)),
-            ("bilibili", "bilibili_private_44444", ("bilibili", "44444")),
-            ("douyin", "douyin_private_abc", ("douyin", "tester"))]:
-            with patch.object(api, "complete", return_value="hello"), patch.object(api, "send_text", return_value=True) as send:
-                self.assertTrue(wake.wake_xinghui("test", route_key=route, channel=channel)[0])
-                self.assertEqual(send.call_args.args[0], expected)
-        for route in ("", "master", "daily_routine", "bilibili_notifications", "bilibili_private_44444"):
+    def test_destination_strict_qq_routing(self):
+        self.assertEqual(api.destination("private_11111", self.cfg, "qq"), ("private", 11111))
+        self.assertEqual(api.destination("group_33333", self.cfg, "qq"), ("group", 33333))
+        for route in ("", "master", "daily_routine", "private_99999", "group_99999"):
             with self.assertRaises(ValueError):
                 api.destination(route, self.cfg, "qq")
+        with self.assertRaises(ValueError):
+            api.destination("private_11111", self.cfg, "unsupported")
 
     def test_silent_deferred_failed_do_not_advance_history(self):
         with patch.object(api, "complete", return_value="SILENT") as model, patch.object(api, "send_text", return_value=False) as send:
@@ -170,8 +173,11 @@ class Contracts(unittest.TestCase):
 
     def test_only_inference_timeouts_are_retried(self):
         route = "private_11111"
-        with patch.object(jobs, "DEBOUNCE", 0), patch.object(api, "complete", side_effect=api.requests.Timeout) as model, \
-                patch.object(api, "send_text", side_effect=api.requests.Timeout) as send:
+        with (
+            patch.object(jobs, "DEBOUNCE", 0),
+            patch.object(api, "complete", side_effect=api.requests.Timeout) as model,
+            patch.object(api, "send_text", side_effect=api.requests.Timeout) as send,
+        ):
             jobs.enqueue(self.cfg, route, [9], "消息")
             jobs.process(route)
             with jobs.db() as conn:
@@ -190,29 +196,21 @@ class Contracts(unittest.TestCase):
     def test_switch_failure_preserves_old_choice(self):
         switch_brain.switch("ollama")
         with self.assertRaises(ValueError):
-            switch_brain.switch("dsh")
+            switch_brain.switch("deepseek")  # missing DEEPSEEK_API_KEY
         self.assertEqual(xc.backend(self.cfg), "ollama")
-
-    def test_harness_only_overrides_qq(self):
-        import dsh_brain
-        self.cfg.update(mode="full")
-        xc.CONFIG.write_text(json.dumps(self.cfg))
-        with patch.object(dsh_brain, "discovery"), patch.object(dsh_brain, "health", return_value=True):
-            switch_brain.switch("dsh")
-        with patch.object(dsh_brain, "deliver", return_value=(True, "accepted")) as dsh:
-            self.assertTrue(wake.wake_xinghui("test", route_key="private_11111", channel="qq")[0])
-            dsh.assert_called_once()
-        self.assertEqual(xc.backend(self.cfg, "bilibili"), "ollama")
         self.assertEqual(switch_brain.switch("default"), "ollama")
 
     def test_memory_command_does_not_swallow_adjacent_chat(self):
         self.cfg["enable_memory"] = True
-        xc.CONFIG.write_text(json.dumps(self.cfg))
+        xc.CONFIG.write_text(json.dumps(self.cfg), encoding="utf-8")
         route = "private_11111"
-        with patch.object(jobs, "DEBOUNCE", 0), patch.object(jobs.bridge, "prepare", return_value=("", None)), \
-                patch.object(jobs.bridge, "submit_command", return_value={"ingested": True}) as remember, \
-                patch.object(api, "complete", return_value="回复") as model, \
-                patch.object(api, "send_text", return_value=True) as send:
+        with (
+            patch.object(jobs, "DEBOUNCE", 0),
+            patch.object(jobs.bridge, "prepare", return_value=("", None)),
+            patch.object(jobs.bridge, "submit_command", return_value={"ingested": True}) as remember,
+            patch.object(api, "complete", return_value="回复") as model,
+            patch.object(api, "send_text", return_value=True) as send,
+        ):
             for mid, text in enumerate(["问题一", "记住：测试", "问题二"], 1):
                 jobs.enqueue(self.cfg, route, [mid], text)
             for _ in range(3):
@@ -222,85 +220,51 @@ class Contracts(unittest.TestCase):
             remember.assert_called_once()
             self.assertEqual(remember.call_args.args[0]["message"], "记住：测试")
 
+    def test_builtin_memory_v2_command_and_prompt_injection_without_node_server(self):
+        self.cfg["enable_memory"] = True
+        xc.CONFIG.write_text(json.dumps(self.cfg), encoding="utf-8")
+        # Secret rejected
+        fake_secret = "sk-" + "secret" + "12345678901234"
+        bad = jobs.bridge.submit_command(
+            {"message_type": "private", "user_id": 11111, "message": f"记住：{fake_secret}", "message_id": 100},
+            11111,
+        )
+        self.assertFalse(bad["ingested"])
+        # Normal preference persisted directly to built-in Memory V2
+        ok = jobs.bridge.submit_command(
+            {"message_type": "private", "user_id": 11111, "message": "记住：代码评审直接挑刺不客套", "message_id": 101},
+            11111,
+        )
+        self.assertTrue(ok["ingested"])
+        self.assertEqual(ok["engine"], "memory_v2")
+        self.assertIn("代码评审直接挑刺", memory_v2.load_summary_text())
+
+        # Deliver injects Memory V2 into owner private system prompt, NOT into group chats
+        with patch.object(api, "complete", return_value="收到") as model, patch.object(api, "send_text", return_value=True):
+            api.deliver("你好", "private_11111")
+            owner_sys = model.call_args.args[1][0]["content"]
+            self.assertIn("代码评审直接挑刺", owner_sys)
+
+            api.deliver("你好", "group_33333")
+            group_sys = model.call_args.args[1][0]["content"]
+            self.assertNotIn("代码评审直接挑刺", group_sys)
+
     def test_change_account_in_flight_cancels_send(self):
         def switch_account(*args):
-            xc.CONFIG.write_text(json.dumps(dict(self.cfg, bot_qq=22223)))
+            xc.CONFIG.write_text(json.dumps(dict(self.cfg, bot_qq=22223)), encoding="utf-8")
             return "回复"
+
         with patch.object(api, "complete", side_effect=switch_account), patch.object(api, "send_text") as send:
             self.assertEqual(api.deliver("hello", "private_11111"), (False, "cancelled"))
             send.assert_not_called()
 
-    def local_service(self, handler):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        return server.server_port
-
-    def test_bilibili_local_private_only(self):
-        import bilibili_manager as bili
-        port = self.local_service(bili.BiliNerveHTTPHandler)
-        self.cfg["bilibili_api_port"] = port
-        with patch.object(bili, "api_send_private_msg", return_value={"ok": True}) as send, \
-                patch.object(bili, "api_send_dynamic", return_value={"ok": True}) as public:
-            self.assertTrue(api.send_text(("bilibili", "44444"), "你好", self.cfg))
-            self.assertFalse(api.send_text(("bilibili", "55555"), "越界", self.cfg))
-            send.assert_called_once_with("44444", "你好")
-            with api.requests.Session() as session:
-                session.trust_env = False
-                res = session.post(f"http://127.0.0.1:{port}/send_dynamic", json={"text": "test"}, timeout=3)
-            self.assertEqual(res.status_code, 403)
-            public.assert_not_called()
-
-    def test_douyin_local_recipient(self):
-        import douyin_manager as dy
-        port = self.local_service(dy.NerveHTTPHandler)
-        self.cfg["douyin_api_port"] = port
-
-        def receive(cmd):
-            cmd["holder"]["result"] = {"ok": True}
-            cmd["event"].set()
-
-        with patch.object(dy.cmd_queue, "put", side_effect=receive) as send:
-            self.assertTrue(api.send_text(("douyin", "tester"), "你好", self.cfg))
-            self.assertFalse(api.send_text(("douyin", "stranger"), "越界", self.cfg))
-            send.assert_called_once()
-            self.assertEqual(send.call_args.args[0]["target"], "tester")
-
-    def test_guardian_defaults(self):
-        cfg = dict(self.cfg, qq_webhook_port=3201, onebot_api="http://127.0.0.1:3200")
-        self.assertEqual(xinghui_guardian.services(cfg), {"qq": ("xinghui_qq_bot.py", 3201)})
-
-    def test_weather_is_opt_in_and_separates_locations(self):
-        import weather_service
-        import life_rhythm
-        with patch.object(weather_service, "CACHE_FILE", str(xc.DATA / "weather.json")), \
-                patch.object(weather_service, "_fetch_cma_live") as cma, \
-                patch.object(weather_service, "_fetch_open_meteo", return_value={"weather": "晴"}) as meteo, \
-                patch.object(life_rhythm.urllib.request, "build_opener") as opener:
+    def test_setup_assistant_optional_checks(self):
+        setup_assistant.optional_checks(self.cfg)
+        with patch.dict(os.environ, {"SELF_MEMORY_API": "https://remote.example/mem"}):
             with self.assertRaises(ValueError):
-                weather_service.get_local_weather()
-            self.assertEqual(life_rhythm.get_ambient_weather({"weather_cache": {"desc": "旧位置"}}), {})
-            opener.assert_not_called()
-            cma.assert_not_called()
-            meteo.assert_not_called()
-            os.environ.update(XINGHUI_WEATHER_LAT="0", XINGHUI_WEATHER_LON="1")
-            self.assertIn("晴", weather_service.format_group_instant_weather())
-            self.assertIn("晴", weather_service.format_group_instant_weather())
-            meteo.assert_called_once_with(0, 1)
-            os.environ["XINGHUI_WEATHER_LON"] = "2"
-            weather_service.get_local_weather()
-            self.assertEqual(meteo.call_count, 2)
-            cma.assert_not_called()
-            os.environ["XINGHUI_WEATHER_LAT"] = "91"
-            with self.assertRaises(ValueError):
-                xc.weather_location()
-            del os.environ["XINGHUI_WEATHER_LAT"], os.environ["XINGHUI_WEATHER_LON"]
-            os.environ["XINGHUI_WEATHER_STATION"] = "1" * 9
-            cma.return_value = {"weather": "阴"}
-            self.assertIn("阴", weather_service.format_group_instant_weather())
-            cma.assert_called_once_with("1" * 9)
-            self.assertEqual(meteo.call_count, 2)
+                setup_assistant.optional_checks(self.cfg)
+        with patch.dict(os.environ, {"SELF_MEMORY_API": "http://127.0.0.1:19335"}):
+            setup_assistant.optional_checks(self.cfg)
 
     def test_archive_scans_ignored_files_and_location_literals(self):
         path = xc.ROOT / "sample.zip"
@@ -320,3 +284,7 @@ class Contracts(unittest.TestCase):
             self.assertTrue(list(privacy_audit.inspect(sample)))
         for path in ["active_brain.json", "self-memory/shadow/inbox/ops.jsonl", "persona.txt"]:
             self.assertTrue(privacy_audit.PRIVATE.search(path))
+
+
+if __name__ == "__main__":
+    unittest.main()

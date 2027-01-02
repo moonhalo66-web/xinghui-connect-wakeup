@@ -33,7 +33,7 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
         for p in self.patches:
             p.start()
         (self.root / "active_brain.json").write_text(
-            json.dumps({"mode": "basic", "brain_backend": "deepseek", "owner_qq": 11111, "bot_qq": 22222, "bot_name": "XingHui"}),
+            json.dumps({"brain_backend": "deepseek", "owner_qq": 11111, "bot_qq": 22222, "bot_name": "XingHui"}),
             encoding="utf-8",
         )
         (self.root / "persona.txt").write_text("测试人设", encoding="utf-8")
@@ -55,7 +55,7 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
             r_save = await client.post(
                 "/api/config",
                 json={
-                    "config": {"mode": "full", "enable_plugins": True, "bot_name": "StarBot"},
+                    "config": {"enable_plugins": True, "enable_memory": True, "enable_archive": True, "bot_name": "StarBot"},
                     "persona": "新人设",
                     "secrets": {"DEEPSEEK_API_KEY": "mock-key"},
                 },
@@ -87,7 +87,10 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
             # 4. Status reflects updated values
             r_st = await client.get("/api/status")
             st_body = await r_st.json()
+            self.assertEqual(st_body["version"], "2.0.0")
             self.assertEqual(st_body["bot_name"], "StarBot")
+            self.assertTrue(st_body["enable_memory"])
+            self.assertTrue(st_body["enable_archive"])
             self.assertEqual(st_body["memory_v2"]["tombstones_count"], 1)
 
     async def test_console_optional_token_auth(self):
@@ -215,8 +218,8 @@ class WebConsoleAndMcpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bad_int.status, 400)
             bad_bool = await client.post("/api/config", json={"config": {"owner_qq": True}})
             self.assertEqual(bad_bool.status, 400)
-            bad_mode = await client.post("/api/config", json={"config": {"mode": "invalid"}})
-            self.assertEqual(bad_mode.status, 400)
+            bad_backend = await client.post("/api/config", json={"config": {"brain_backend": "invalid-provider"}})
+            self.assertEqual(bad_backend.status, 400)
             bad_json = await client.post("/api/config", data="{broken", headers={"Content-Type": "application/json"})
             self.assertEqual(bad_json.status, 400)
             bad_arr = await client.post("/api/memory/note", json=["not-a-dict"])

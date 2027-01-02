@@ -1,4 +1,4 @@
-# XingHui One-Click Docker Compose Stack
+# XingHui v2.0 One-Click Docker Compose Stack
 #
 # Quick start (connect to existing NapCat / OneBot on host):
 #   1. Copy .env.example -> .env and fill your model API key
@@ -8,8 +8,8 @@
 # Full containerized stack (gateway + NapCat OneBot v11 container):
 #   docker compose --profile napcat up -d
 #
-# Optional web dashboard (XingHui House):
-#   docker compose --profile house up -d
+# Optional Zero-Config Web & Memory V2 Console:
+#   docker compose --profile console up -d
 
 services:
   xinghui-gateway:
@@ -80,23 +80,6 @@ services:
       - ./persona.txt:/app/persona.txt
       - ./.env:/app/.env
       - ./plugins:/app/plugins:ro
-
-  xinghui-house:
-    image: xinghui-connect-wakeup:latest
-    container_name: xinghui-house
-    profiles: ["house"]
-    restart: unless-stopped
-    command: ["python", "-u", "xinghui_house_server.py"]
-    env_file:
-      - .env
-    environment:
-      XINGHUI_BASE_DIR: /app
-    ports:
-      - "${HOUSE_PORT:-8108}:8108"
-    volumes:
-      - ./data:/app/data
-      - ./active_brain.json:/app/active_brain.json:ro
-      - ./persona.txt:/app/persona.txt:ro
 
 volumes:
   napcat_config:

@@ -1,40 +1,50 @@
 # -*- coding: utf-8 -*-
-"""Zero-dependency AST static analysis gate for XingHui core modules.
+"""Zero-dependency AST static analysis gate for XingHui v2.0.
 
-Checks:
-1. Syntax validity across all core, gateway, plugin, and script modules.
-2. Acyclic local dependency graph (DAG) among modular architecture components.
+Checks ALL 25 core, gateway, memory, CLI, console, setup, and plugin modules for:
+1. Syntax validity across the entire Python codebase.
+2. Acyclic local dependency graph (DAG) with zero circular imports.
 3. High-risk anti-patterns (bare `except:` blocks; raw `asyncio.run(...)` inside
-   non-CLI/non-main library functions that could crash inside a running event loop).
+   non-CLI library functions that could crash inside a running event loop).
 """
 from __future__ import annotations
 
 import ast
 import collections
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 MODULAR_TARGETS = [
-    "xinghui_cli.py",
-    "web_console.py",
+    "xh_config.py",
+    "xinghui_io.py",
+    "safety_guard.py",
+    "task_guard.py",
+    "chat_archive.py",
+    "memory_v2.py",
+    "shared_memory.py",
     "mcp_bridge.py",
     "plugin_api.py",
     "plugin_manager.py",
-    "memory_v2.py",
     "openai_brain_adapter.py",
     "gateway/__init__.py",
     "gateway/protocol.py",
     "gateway/http_app.py",
     "gateway/plugins_hook.py",
+    "gateway_queue.py",
+    "xinghui_qq_bot.py",
+    "web_console.py",
+    "xinghui_cli.py",
+    "setup_assistant.py",
+    "setup_local.py",
+    "switch_brain.py",
     "plugins/builtin_ping.py",
     "plugins/builtin_mcp.py",
     "plugins/examples/webhook_channel_example.py",
 ]
 
 # Allowed CLI / entry-point files where top-level asyncio.run is expected
-CLI_FILES = {"xinghui_cli.py", "xinghui_qq_bot.py", "web_console.py", "memory_v2.py"}
+CLI_FILES = {"xinghui_cli.py", "xinghui_qq_bot.py", "web_console.py", "memory_v2.py", "chat_archive.py"}
 SAFE_ASYNCIO_RUN_FUNCS = {"main", "_run_coro_sync"}
 
 
@@ -71,7 +81,6 @@ def run_static_gate(root: Path = ROOT) -> tuple[bool, list[str]]:
             elif isinstance(node, ast.ExceptHandler) and node.type is None:
                 issues.append(f"[bare-except] {rel}:{node.lineno}: avoid bare 'except:'")
 
-        # Check raw asyncio.run() inside library functions
         if Path(rel).name not in CLI_FILES:
             for node in ast.walk(tree):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -90,7 +99,7 @@ def run_static_gate(root: Path = ROOT) -> tuple[bool, list[str]]:
                                 "use _run_coro_sync or async def instead of raw asyncio.run()"
                             )
 
-    # Cycle detection (DAG check) on modular components
+    # Cycle detection (strict DAG check across all 25 core modules)
     visited: set[str] = set()
     stack: list[str] = []
 
@@ -116,7 +125,7 @@ def main() -> int:
     ok, issues = run_static_gate()
     for item in issues:
         print(item)
-    print(f"Static gate checked {len(MODULAR_TARGETS)} modular files: {len(issues)} issues.")
+    print(f"Static gate checked {len(MODULAR_TARGETS)} core files: {len(issues)} issues.")
     return 0 if ok else 1
 
 

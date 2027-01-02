@@ -40,13 +40,19 @@ def mark_message_recalled(msg_id: int | None) -> None:
         # 保留最新 500 条，重复通知不会挤掉其他记录。跨进程读取永远看到完整的文件。
         mid = int(msg_id)
         recalled = [old for old in recalled if old != mid][-499:] + [mid]
-        tmp = f"{RECALLED_IDS_FILE}.{os.getpid()}.tmp"
+        tmp = f"{RECALLED_IDS_FILE}.{os.getpid()}.{threading.get_ident()}.tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(recalled, f)
             os.replace(tmp, RECALLED_IDS_FILE)
         except OSError as exc:
             print(f"[撤回记录写入失败] {exc}", flush=True)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
 
 
 def is_message_recalled(msg_id: int | None) -> bool:

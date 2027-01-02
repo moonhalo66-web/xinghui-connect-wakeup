@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Zero-Config Web Setup & Memory V2 Visual Console for XingHui.
+"""Zero-Config Web Setup & Memory V2 Visual Console for XingHui v2.0.
 
 Serves a self-contained web UI and JSON API for:
 - Gateway status & health overview
@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web
 
+import chat_archive
 import memory_v2
 import plugin_manager
 import xh_config as xc
@@ -36,7 +37,6 @@ SECRET_ENV_KEYS = (
     "ONEBOT_WEBHOOK_SECRET",
 )
 EDITABLE_CONFIG_FIELDS = (
-    "mode",
     "brain_backend",
     "owner_qq",
     "bot_qq",
@@ -45,7 +45,7 @@ EDITABLE_CONFIG_FIELDS = (
     "qq_webhook_port",
     "enable_plugins",
     "enable_memory",
-    "enable_proactive",
+    "enable_archive",
 )
 
 
@@ -58,14 +58,20 @@ def _check_console_auth(request: web.Request) -> None:
     if auth.lower().startswith("bearer "):
         provided = auth[7:].strip()
     if provided != token:
-        raise web.HTTPUnauthorized(text=json.dumps({"ok": False, "error": "unauthorized"}), content_type="application/json")
+        raise web.HTTPUnauthorized(
+            text=json.dumps({"ok": False, "error": "unauthorized"}),
+            content_type="application/json",
+        )
 
 
 def _check_same_origin_post(request: web.Request) -> None:
     """Block cross-site browser CSRF POST requests while allowing same-origin UI and local scripts."""
     sec_fetch = request.headers.get("Sec-Fetch-Site", "").strip().lower()
     if sec_fetch == "cross-site":
-        raise web.HTTPForbidden(text=json.dumps({"ok": False, "error": "cross_origin_forbidden"}), content_type="application/json")
+        raise web.HTTPForbidden(
+            text=json.dumps({"ok": False, "error": "cross_origin_forbidden"}),
+            content_type="application/json",
+        )
     origin = request.headers.get("Origin", "").strip()
     if origin:
         parsed_origin = urlparse(origin)
@@ -76,16 +82,25 @@ def _check_same_origin_post(request: web.Request) -> None:
             return
         if origin_host and origin_host in allowed_hosts:
             return
-        raise web.HTTPForbidden(text=json.dumps({"ok": False, "error": "cross_origin_forbidden"}), content_type="application/json")
+        raise web.HTTPForbidden(
+            text=json.dumps({"ok": False, "error": "cross_origin_forbidden"}),
+            content_type="application/json",
+        )
 
 
 async def _read_json_dict(request: web.Request) -> dict[str, Any]:
     try:
         body = await request.json()
     except Exception:
-        raise web.HTTPBadRequest(text=json.dumps({"ok": False, "error": "invalid json"}), content_type="application/json") from None
+        raise web.HTTPBadRequest(
+            text=json.dumps({"ok": False, "error": "invalid json"}),
+            content_type="application/json",
+        ) from None
     if not isinstance(body, dict):
-        raise web.HTTPBadRequest(text=json.dumps({"ok": False, "error": "payload must be a JSON object"}), content_type="application/json")
+        raise web.HTTPBadRequest(
+            text=json.dumps({"ok": False, "error": "payload must be a JSON object"}),
+            content_type="application/json",
+        )
     return body
 
 
@@ -164,15 +179,19 @@ async def handle_status(request: web.Request) -> web.Response:
     tombstones = memory_v2.load_tombstones()
     plugins = plugin_manager.PluginManager().inspect_directory()
     mcp_reg = McpToolRegistry.from_config()
+    arch = await asyncio.to_thread(chat_archive.describe)
     return web.json_response(
         {
             "ok": True,
-            "mode": cfg.get("mode", "basic"),
+            "version": "2.0.0",
             "backend": xc.backend(cfg),
             "bot_name": cfg.get("bot_name", "助手"),
             "plugins_enabled": plugin_manager.plugins_enabled(cfg),
             "plugins_count": len(plugins),
             "mcp_servers_count": len(mcp_reg.servers),
+            "enable_memory": bool(cfg.get("enable_memory")),
+            "enable_archive": bool(cfg.get("enable_archive")),
+            "archive_messages": arch.get("total_messages", 0),
             "memory_v2": {
                 "summary_bytes": memory_v2.utf8_len(summary_text),
                 "max_bytes": memory_v2.MAX_SUMMARY_BYTES,
@@ -234,21 +253,14 @@ async def handle_post_config(request: web.Request) -> web.Response:
                         text=json.dumps({"ok": False, "error": f"{field} must be non-negative"}),
                         content_type="application/json",
                     )
-            elif field == "mode":
-                val = str(val or "").strip().lower()
-                if val not in ("basic", "full"):
-                    raise web.HTTPBadRequest(
-                        text=json.dumps({"ok": False, "error": "mode must be 'basic' or 'full'"}),
-                        content_type="application/json",
-                    )
             elif field == "brain_backend":
                 val = str(val or "").strip().lower()
-                if val not in (xc.API_BACKENDS | xc.BRIDGE_BACKENDS):
+                if val not in xc.API_BACKENDS:
                     raise web.HTTPBadRequest(
                         text=json.dumps({"ok": False, "error": f"unsupported brain_backend: {val}"}),
                         content_type="application/json",
                     )
-            elif field in ("enable_plugins", "enable_memory", "enable_proactive"):
+            elif field in ("enable_plugins", "enable_memory", "enable_archive"):
                 val = bool(val)
             cfg[field] = val
         _atomic_write_text(xc.CONFIG, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")

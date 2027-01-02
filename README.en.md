@@ -1,4 +1,4 @@
-# XingHui · Portable AI Gateway & Wakeup Framework
+# XingHui · Lean, Privacy-First AI Messaging Gateway & Memory Framework (v2.0)
 
 [简体中文](README.md) | **English**
 
@@ -7,19 +7,27 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A portable, privacy-first AI messaging gateway and multi-channel wakeup framework featuring **One-Click Docker Deployment**, **Modular `gateway/` Architecture**, **Plugin API v1.0**, **MCP (Model Context Protocol) Auto Function Calling**, **Zero-Config Web & Memory V2 Visual Console**, and **Automated CI/CD Release Pipelines**.
+`xinghui-connect-wakeup` v2.0 is a **converged, auditable, privacy-first** QQ OneBot v11 AI gateway powered by just **4 pure-Python runtime dependencies** (`aiohttp`, `requests`, `python-dotenv`, `filelock`):
+
+- **Async OneBot v11 Gateway & Durable WAL Queue**: HMAC `X-Signature` verification, strict group/private allowlists, SQLite WAL job queue with follow-up coalescing, inference-only retries, and live message recall cancellation.
+- **Multi-Provider LLM Adapter & MCP Tool Loop**: Isolated vendor namespaces for DeepSeek, Qwen, Anthropic Claude, OpenAI-compatible APIs, and local Ollama, plus standard MCP JSON-RPC 2.0 (HTTP & stdio) tool integration.
+- **Native Two-Layer Local Memory (Zero Node.js Runtime)**:
+  - **Layer 1 (`memory_v2.py`)**: Pinned summary (`<=8.5 KB`), bilingual 2-gram rollout search, conflict detection, anti-resurrection tombstones, secret redaction, snapshots/rollback, audit logs, and isolated multi-vaults.
+  - **Layer 2 (`chat_archive.py`)**: Opt-in, route-isolated SQLite WAL + FTS5 trigram message archive with context-window expansion and live recall redaction (`[已撤回]`).
+- **Plugin Architecture (Plugin API v1.0)**: Drop-in `plugins/` discovery, fault-isolated command/message hooks, and `ChannelPlugin` extension interface.
+- **Single Zero-Config Web Console, Unified CLI (`xinghui`), One-Click Docker Compose, and 4-Gate CI**.
 
 ## Architecture Overview
 
 ```mermaid
 flowchart LR
-    OB["OneBot v11 / NapCat / External Channels"] -->|HTTP Webhook| HTTP["gateway/http_app.py\n(GET /health, POST /)"]
+    OB["OneBot v11 / NapCat"] -->|HTTP Webhook| HTTP["gateway/http_app.py\n(GET /health, POST /)"]
     HTTP --> PROTO["gateway/protocol.py\n(HMAC Signature + Allowlist Guard)"]
     PROTO --> PLUG["gateway/plugins_hook.py\n(Plugin API v1.0 · Isolated Hooks & Commands)"]
-    PLUG -->|0-Token Reply| SEND["OneBot / ChannelPlugin Outbound"]
-    PLUG -->|Pass / Rewrite| QUEUE["gateway_queue / Aggregation"]
-    QUEUE --> BRAIN["Model Backends\n(DeepSeek / Qwen / Claude / OpenAI / Ollama / MCP Tool Loop)"]
-    BRAIN <--> MEM["Memory V2 Hybrid Recall\n(Summary + Tombstones + Deep Search)"]
+    PLUG -->|0-Token Reply| SEND["OneBot /send_msg\n(safety_guard Outbound Redaction)"]
+    PLUG -->|Pass / Rewrite| QUEUE["gateway_queue.py\n(SQLite WAL Queue + Recall Guard)"]
+    QUEUE --> BRAIN["openai_brain_adapter.py\n(DeepSeek / Qwen / Claude / OpenAI / Ollama / MCP)"]
+    BRAIN <--> MEM["Two-Layer Local Memory\nLayer 1: memory_v2.py\nLayer 2: chat_archive.py (FTS5)"]
     BRAIN --> SEND
 ```
 
@@ -43,34 +51,26 @@ docker compose --profile console up -d
 
 ## Unified CLI
 
-Run directly via `python xinghui_cli.py <command>` or install locally (`pip install -e .`) to use `xinghui`:
+Run via `python xinghui_cli.py <command>` or install locally (`pip install -e .`) to use `xinghui`:
 
 | Command | Description |
 |---|---|
 | `xinghui version` | Show package, Python, and Plugin API versions |
 | `xinghui configure` | Interactive account & model setup wizard |
 | `xinghui check` / `xinghui doctor` | Offline config validation and live connectivity diagnostics |
-| `xinghui run` | Start the QQ OneBot v11 gateway |
+| `xinghui run` | Start the QQ OneBot v11 async gateway |
 | `xinghui console` | Launch the Zero-Config Web & Memory V2 Visual Console (`127.0.0.1:8109`) |
 | `xinghui plugins` | Inspect discovered plugins, priorities, and slash commands |
-| `xinghui memory [show\|note\|search]` | Manage Memory V2 summary and anti-resurrection tombstones |
-| `xinghui audit` | Run regression suite and privacy/secret audit gate |
+| `xinghui memory [show\|note\|forget\|correct\|search\|snapshots\|rollback]` | Manage Layer-1 Memory V2 summary, tombstones, and snapshots |
+| `xinghui archive [describe\|search\|window]` | Inspect and full-text search Layer-2 SQLite FTS5 archives |
+| `xinghui audit` | Run regression checks, 25-module AST static gate, and privacy audit |
+| `xinghui map` | Regenerate compact AST signature map (`docs/REPO_MAP.md`) |
 
-## Memory V2 Reproducible Benchmark (24 Tasks)
+## Engineering Guarantees & Extensions
 
-Reproduce locally anytime with `python scripts/benchmark_memory_v2.py` (14-day / 612-message synthetic multi-session history, ~97.8 KB raw text, 4 objective dimensions × 6 tasks):
-
-| Strategy | Implicit Prefs | Project Facts | Anti-Resurrection | Long-Tail Cold | Total (24) | Compression vs Full | P50 Latency |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **A. No-Memory (Last-10 Window)** | 0/6 (0.0%) | 0/6 (0.0%) | 3/6 (50.0%) | 0/6 (0.0%) | **3/24 (12.5%)** | 99.5% | 0.00 ms |
-| **B. Strong Bilingual 2-gram RAG** | 3/6 (50.0%) | 6/6 (100.0%) | 0/6 (0.0%) | 6/6 (100.0%) | **15/24 (62.5%)** | 99.8% | 3.81 ms |
-| **C. Memory V2 (Summary + Rollouts)** | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | **24/24 (100.0%)** | 98.0% | 6.04 ms |
-| **D. Memory V2 Hybrid Recall** | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | 6/6 (100.0%) | **24/24 (100.0%)** | 97.7% | 10.92 ms |
-
-> Note: This offline benchmark evaluates deterministic context-layer recall, anti-resurrection strictness, and compression ratio on synthetic data (not subjective LLM grading).
-
-## Extensions & Security
-
-- **Plugin System**: See [Plugin Development Guide](docs/plugins.md) (`plugin_api.py`, `plugin_manager.py`, fault-isolated command/message/channel hooks).
-- **MCP Integration**: See [MCP Bridge Guide](docs/mcp.md) (`mcp_bridge.py`, HTTP & stdio JSON-RPC 2.0, `/mcp`, owner-only `/tool`, and opt-in `XINGHUI_ENABLE_MCP_TOOLS=1` automatic function calling).
+- **Acyclic 25-Module Core DAG**: `python scripts/static_gate.py` enforces zero circular imports, zero bare `except:` blocks, and event-loop safety across all 25 core Python modules in CI.
+- **Opt-In by Default**: Every `enable_*` flag in `config.example.json` (`enable_plugins`, `enable_memory`, `enable_archive`) defaults to `false`.
+- **Plugin System**: See [Plugin Development Guide](docs/plugins.md).
+- **MCP Integration**: See [MCP Bridge Guide](docs/mcp.md).
+- **QQ OneBot Setup**: See [Platform Setup Guide](docs/platforms.md).
 - **Security & Privacy**: See [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [MIT](LICENSE).

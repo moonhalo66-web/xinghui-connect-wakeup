@@ -66,9 +66,10 @@ class GatewayPackageTests(unittest.TestCase):
 
     def test_bind_host_and_health_payload(self):
         self.assertEqual(resolve_bind_host({"webhook_host": "0.0.0.0"}), "0.0.0.0")
-        payload = build_health_payload({"mode": "basic", "brain_backend": "deepseek"})
+        payload = build_health_payload({"brain_backend": "deepseek"})
         self.assertEqual(payload["status"], "ok")
-        self.assertEqual(payload["mode"], "basic")
+        self.assertEqual(payload["version"], "2.0.0")
+        self.assertEqual(payload["backend"], "deepseek")
         self.assertNotIn("owner_qq", payload)
 
 

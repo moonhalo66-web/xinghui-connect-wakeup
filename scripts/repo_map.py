@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Zero-token AST Repo Map generator for coding agents and contributors.
+"""Zero-token AST Repo Map generator for XingHui v2.0.
 
-Produces a compact (<4 KB) overview of core modules, classes, and public function
-signatures so agents verify real symbols before cross-module edits instead of guessing.
+Produces a compact overview of core modules, classes, and public function
+signatures so contributors and coding agents verify real symbols before editing.
 """
 from __future__ import annotations
 
@@ -14,14 +14,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 CORE_FILES = [
     "xh_config.py",
+    "safety_guard.py",
+    "task_guard.py",
     "gateway/protocol.py",
     "gateway/http_app.py",
     "gateway/plugins_hook.py",
+    "gateway_queue.py",
+    "xinghui_qq_bot.py",
+    "openai_brain_adapter.py",
     "plugin_api.py",
     "plugin_manager.py",
     "mcp_bridge.py",
     "memory_v2.py",
-    "openai_brain_adapter.py",
+    "chat_archive.py",
+    "shared_memory.py",
     "web_console.py",
     "xinghui_cli.py",
     "plugins/builtin_ping.py",
@@ -47,7 +53,7 @@ def _format_args(args: ast.arguments) -> str:
 
 
 def generate_repo_map(root: Path = ROOT, files: list[str] | None = None) -> str:
-    lines = ["# XingHui Core Repo Map (Auto-Generated AST Signatures)", ""]
+    lines = ["# XingHui v2.0 Core Repo Map (Auto-Generated AST Signatures)", ""]
     for rel in (files or CORE_FILES):
         p = root / rel
         if not p.is_file():

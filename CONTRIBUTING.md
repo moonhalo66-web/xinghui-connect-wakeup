@@ -11,6 +11,7 @@ Welcome! Contributions of bug fixes, channel/command plugins, documentation, and
    ```
 2. Run all offline checks before opening a Pull Request:
    ```bash
+   python scripts/static_gate.py
    python -m unittest discover -s tests -v
    python scripts/regression_check.py
    python scripts/privacy_audit.py
@@ -28,4 +29,4 @@ Welcome! Contributions of bug fixes, channel/command plugins, documentation, and
 
 This repository follows Semantic Versioning (`vMAJOR.MINOR.PATCH`):
 - Every push and PR to `main` runs the CI matrix (`ubuntu-latest` + `windows-latest`), regression checks, privacy audit gate, and Docker smoke build.
-- Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) triggers `.github/workflows/release.yml`, which re-verifies all tests, audits the packaged ZIP archive via `privacy_audit.py --archive`, publishes a GitHub Release with SHA256 checksums, and pushes container images to GHCR.
+- Pushing a version tag (e.g. `git tag v2.0.0 && git push origin v2.0.0`) triggers `.github/workflows/release.yml`, which re-verifies all tests, audits the packaged ZIP archive via `privacy_audit.py --archive`, publishes a GitHub Release with SHA256 checksums, and pushes container images to GHCR.

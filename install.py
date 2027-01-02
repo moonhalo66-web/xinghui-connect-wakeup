@@ -1,4 +1,6 @@
 """Bootstrap in a project-local virtual environment. Uses only Python's standard library."""
+from __future__ import annotations
+
 import argparse
 import os
 from pathlib import Path
@@ -21,9 +23,21 @@ def run(*args, test_base=None):
     if test_base:
         # Tests never need the operator's configuration, credentials or memory directory.
         for var in list(env):
-            if var.upper().startswith(("XINGHUI_", "ONEBOT_", "SELF_MEMORY_", "DSH_", "BRAIN_",
-                    "OPENAI_", "OLLAMA_", "QWEN_", "DASHSCOPE_", "ANTHROPIC_", "ANTIGRAVITY_",
-                    "DEEPSEEK_", "HARNESS_", "NODE_OPTIONS", "NODE_PATH", "PYTHON_DOTENV_")):
+            if var.upper().startswith(
+                (
+                    "XINGHUI_",
+                    "ONEBOT_",
+                    "SELF_MEMORY_",
+                    "BRAIN_",
+                    "OPENAI_",
+                    "OLLAMA_",
+                    "QWEN_",
+                    "DASHSCOPE_",
+                    "ANTHROPIC_",
+                    "DEEPSEEK_",
+                    "PYTHON_DOTENV_",
+                )
+            ):
                 env.pop(var)
         env["NO_PROXY"] = "127.0.0.1,localhost,::1"
         env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -33,17 +47,15 @@ def run(*args, test_base=None):
         raise SystemExit(f"步骤失败，退出码 {result.returncode}。请根据上方提示处理后重试，已有配置会保留。")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--social", action="store_true", help="安装浏览器扩展依赖，需自备 Edge")
-    parser.add_argument("--harness", action="store_true", help="安装可选的官方 Harness SDK 和运行时")
     parser.add_argument("--configure", action="store_true", help="安装后在终端交互配置账号")
     parser.add_argument("--verify-only", action="store_true", help="仅使用已有环境进行离线验收")
     args = parser.parse_args()
     if not (3, 11) <= sys.version_info[:2] <= (3, 14):
         sys.exit("请使用 Python 3.11–3.14。Windows 可运行 py -3.13 install.py")
-    if args.verify_only and (args.social or args.harness or args.configure):
-        parser.error("--verify-only 不能和安装或配置选项同时使用")
+    if args.verify_only and args.configure:
+        parser.error("--verify-only 不能和 --configure 同时使用")
     if not PYTHON.is_file():
         if args.verify_only:
             sys.exit("请先安装项目环境")
@@ -53,19 +65,20 @@ def main():
         venv.create(ENV, with_pip=True)
     if not (ENV / "pyvenv.cfg").is_file():
         sys.exit(".venv 缺少 pyvenv.cfg，已停止")
-    run("-c", "import sys,pathlib;sys.exit(0 if (3,11)<=sys.version_info[:2]<=(3,14) and "
-        "pathlib.Path(sys.prefix).resolve()==pathlib.Path('.venv').resolve() else '虚拟环境无效或 Python 版本不支持')")
+    run(
+        "-c",
+        "import sys,pathlib;sys.exit(0 if (3,11)<=sys.version_info[:2]<=(3,14) and "
+        "pathlib.Path(sys.prefix).resolve()==pathlib.Path('.venv').resolve() else '虚拟环境无效或 Python 版本不支持')",
+    )
     if not args.verify_only:
-        deps = ["-r", "requirements-social.txt" if args.social else "requirements.txt"]
-        if args.harness:
-            deps += ["-r", "requirements-harness.txt"]
-        run("-m", "pip", "install", *deps)
+        run("-m", "pip", "install", "-r", "requirements.txt")
         run("setup_local.py", "init")
     run("-m", "pip", "check")
-    print("正在用临时账号和本机模拟服务测试，约需一分钟。可选组件未安装时会跳过对应测试。", flush=True)
+    print("正在用临时账号和本机模拟服务进行离线验收...", flush=True)
     with TemporaryDirectory(prefix="xinghui-check-") as tmp:
         run("-m", "unittest", "discover", "-s", "tests", "-b", test_base=tmp)
         run("scripts/regression_check.py", test_base=tmp)
+    run("scripts/static_gate.py")
     run("scripts/privacy_audit.py")
     print("离线验收完成，未登录平台或发送真实消息。", flush=True)
     if args.configure:
@@ -74,9 +87,9 @@ def main():
     if not args.verify_only:
         print("虚拟环境解释器", PYTHON)
         if not args.configure:
-            print("首次使用可运行", PYTHON, "setup_local.py configure")
-        print("下一步请按 docs/platforms.md 登录并设置 OneBot，然后用项目解释器运行 setup_local.py doctor。")
-        print("准备好后双击 start.cmd 或用项目解释器启动 xinghui_qq_bot.py。")
+            print("首次使用可运行", PYTHON, "xinghui_cli.py configure")
+        print("下一步请按 docs/platforms.md 配置 OneBot，然后运行 xinghui_cli.py doctor。")
+        print("准备好后双击 start.cmd 或运行 xinghui_cli.py run（控制台：xinghui_cli.py console）。")
 
 
 if __name__ == "__main__":

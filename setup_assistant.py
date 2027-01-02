@@ -1,17 +1,36 @@
-"""Local first-run wizard and explicit read-only service checks."""
+"""Local first-run wizard and explicit read-only service checks for XingHui v2.0."""
+from __future__ import annotations
+
 import getpass
-import importlib.util
 import os
 import socket
 import sys
+from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
-from dotenv import dotenv_values
+
+try:
+    from dotenv import dotenv_values
+except ImportError:
+    def dotenv_values(dotenv_path=None, encoding="utf-8-sig", interpolate=False):
+        path = Path(dotenv_path) if dotenv_path else Path(".env")
+        out: dict[str, str] = {}
+        if not path.is_file():
+            return out
+        for raw in path.read_text(encoding=encoding, errors="replace").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                v = v[1:-1]
+            out[k.strip()] = v
+        return out
 
 import xh_config as xc
 from xinghui_io import atomic_write, save_json
-
 
 # Provider -> (key variable, optional model name). No credentials enter argv.
 FIELDS = {
@@ -20,11 +39,10 @@ FIELDS = {
     "anthropic": ("ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"),
     "openai": ("OPENAI_API_KEY", "OPENAI_MODEL"),
     "ollama": (None, "OLLAMA_MODEL"),
-    "harness": ("DEEPSEEK_API_KEY", None),
 }
 
 
-def configure():
+def configure() -> None:
     cfg = xc.config(required=True)
     if not sys.stdin.isatty():
         raise ValueError("交互向导需要本机终端。自动安装请使用 python install.py")
@@ -43,14 +61,11 @@ def configure():
     name = input("模型后端 " + "/".join(FIELDS) + f" [回车选择 {default}] > ").strip().lower() or default
     if name not in FIELDS:
         raise ValueError("未识别后端，请重新运行向导")
-    if name == "harness":
-        import harness_bridge
-        harness_bridge.validate_install()
     cfg["brain_backend"] = name
     path = xc.ROOT / ".env"
-    before = path.read_text(encoding="utf-8-sig")
+    before = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
     values = dotenv_values(path, encoding="utf-8-sig", interpolate=False)
-    updates = {}
+    updates: dict[str, str] = {}
     secret, model = FIELDS[name]
     for var in (model, secret, "ONEBOT_ACCESS_TOKEN", "ONEBOT_WEBHOOK_SECRET"):
         if not var or os.getenv(var) or values.get(var):
@@ -72,44 +87,33 @@ def configure():
             quoted = "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
             lines = [line for line in lines if line.partition("=")[0].strip() != k]
             lines.append(f"{k}={quoted}")
-        atomic_write(str(path), ("\n".join(lines) + "\n").encode())
+        atomic_write(str(path), ("\n".join(lines) + "\n").encode("utf-8"))
     save_json(xc.CONFIG, cfg)
     print("已保存本机设置。")
     if name == "openai":
         print("兼容接口若使用自定义地址，请在 .env 核对 OPENAI_BASE_URL。")
 
 
-def optional_checks(cfg):
-    if cfg.get("enable_diary_sync") and not cfg.get("enable_memory"):
-        raise ValueError("启用日记同步前请先设置 enable_memory")
-    if cfg.get("enable_bilibili"):
-        xc.validate_bilibili(cfg)
-    if cfg.get("enable_douyin"):
-        if not (cfg.get("owner_douyin_name") and cfg.get("owner_douyin_id")):
-            raise ValueError("请填写抖音联系人名称和 ID")
-        if not importlib.util.find_spec("playwright"):
-            raise ValueError("请先运行 python install.py --social")
-    if cfg.get("enable_bilibili") or cfg.get("enable_douyin"):
-        name = xc.backend(cfg, "social")
-        if name not in xc.API_BACKENDS or name == "harness":
-            raise ValueError("其他平台需要普通文字后端，QQ 可用 switch_brain.py 单独切换到 Harness")
-        xc.check_provider(name, cfg)
-    ports = {cfg.get("qq_webhook_port", 8080), xc.onebot_port()}
-    for ch, default in (("douyin", 8081), ("bilibili", 8082)):
-        if cfg.get("enable_" + ch):
-            p = cfg.get(ch + "_api_port", default)
-            if type(p) is not int or not 1 <= p <= 65535 or p in ports:
-                raise ValueError(f"{ch} 监听端口无效或冲突")
-            ports.add(p)
+def optional_checks(cfg: dict) -> None:
+    ext_mem = os.getenv("SELF_MEMORY_API", "").strip()
+    if ext_mem:
+        parsed = urlparse(ext_mem)
+        if parsed.scheme != "http" or parsed.hostname not in xc.LOCAL_HOSTS or not parsed.port:
+            raise ValueError("SELF_MEMORY_API 应为本机 http://127.0.0.1:端口")
 
 
-def onebot(session, cfg):
+def onebot(session: requests.Session, cfg: dict) -> None:
     base = xc.onebot_url(cfg)
-    if urlparse(base).hostname not in {"127.0.0.1", "localhost", "::1"}:
+    if urlparse(base).hostname not in xc.LOCAL_HOSTS:
         raise ValueError("自动检查仅连接本机 OneBot")
     for op in ("get_login_info", "get_status"):
-        response = session.post(base + "/" + op, json={}, headers=xc.onebot_headers(),
-                                timeout=5, allow_redirects=False)
+        response = session.post(
+            base + "/" + op,
+            json={},
+            headers=xc.onebot_headers(),
+            timeout=5,
+            allow_redirects=False,
+        )
         if response.status_code in (401, 403):
             raise ValueError("请核对 ONEBOT_ACCESS_TOKEN")
         if response.status_code != 200:
@@ -127,18 +131,10 @@ def onebot(session, cfg):
             raise ValueError("协议端报告账号离线或状态异常")
 
 
-def models(session, cfg):
-    from openai_brain_adapter import settings
+def models(session: requests.Session, cfg: dict) -> str:
     backend = xc.backend(cfg)
-    if backend == "dsh":
-        import dsh_brain
-        if not dsh_brain.health():
-            raise ValueError("外部任务桥健康检查失败")
-        return "外部桥在线，未执行任务"
-    if backend in {"antigravity", "harness"}:
-        return "本地组件已检查，未发起 Agent 会话"
-    opts = settings(backend, cfg)
-    headers = {}
+    opts = xc.provider_settings(backend, cfg)
+    headers: dict[str, str] = {}
     base = opts["base"]
     if opts["name"] == "anthropic":
         headers = {"x-api-key": opts["key"], "anthropic-version": "2023-06-01"}
@@ -157,19 +153,31 @@ def models(session, cfg):
     return "可读取所选模型，未调用生成接口"
 
 
-def doctor():
+def doctor() -> None:
     cfg = xc.config(required=True)
-    failures = []
+    failures: list[str] = []
     with requests.Session() as session:
         session.trust_env = False
         checks = [("OneBot", lambda: onebot(session, cfg)), ("模型", lambda: models(session, cfg))]
         if cfg.get("enable_memory"):
-            from shared_memory import bridge
-            def memory():
-                result = bridge.request("/health")
-                if result.get("status") != "ok" or result.get("db") != str(xc.MEMORY / "selfmem.db"):
-                    raise ValueError("记忆服务离线或数据库目录与本项目不符")
-            checks.append(("记忆", memory))
+            if os.getenv("SELF_MEMORY_API", "").strip():
+                from shared_memory import bridge
+
+                def ext_memory() -> str:
+                    result = bridge.request("/health")
+                    if result.get("status") != "ok":
+                        raise ValueError("外部记忆桥返回非 ok 状态")
+                    return "外部记忆桥在线"
+
+                checks.append(("外部记忆桥", ext_memory))
+            else:
+                import memory_v2
+
+                def builtin_memory() -> str:
+                    txt = memory_v2.load_summary_text()
+                    return f"内置 Memory V2 就绪 ({memory_v2.utf8_len(txt)}/{memory_v2.MAX_SUMMARY_BYTES} B)"
+
+                checks.append(("记忆", builtin_memory))
         for label, fn in checks:
             try:
                 print("[通过]", label, fn() or "状态正常")

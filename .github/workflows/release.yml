@@ -43,10 +43,11 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
 
-      - name: Run full test suite & regression checks
+      - name: Run full test suite & audit gates
         env:
           PYTHONUTF8: "1"
         run: |
+          python scripts/static_gate.py
           python -m unittest discover -s tests -v
           python scripts/regression_check.py
           python scripts/privacy_audit.py

@@ -320,7 +320,7 @@
     <section id="tab-overview" class="section active">
       <div class="grid">
         <div class="card">
-          <div class="metric-label">运行模式 / 模型后端</div>
+          <div class="metric-label">网关版本 / 模型后端</div>
           <div class="metric-val" id="mMode">-</div>
           <div class="metric-sub" id="mBotName">正在同步配置...</div>
         </div>
@@ -419,9 +419,6 @@
         </div>
         <div class="row-equal">
           <div>
-            <label for="cfgMode">运行模式 (mode)</label>
-            <select id="cfgMode"><option value="basic">basic（轻量文字网关）</option><option value="full">full（完整本地生态）</option></select>
-
             <label for="cfgBackend">模型后端 (brain_backend)</label>
             <select id="cfgBackend">
               <option value="deepseek">deepseek</option>
@@ -439,6 +436,22 @@
 
             <label for="cfgBotName">机器人昵称 (bot_name)</label>
             <input id="cfgBotName" />
+
+            <div class="switch-row">
+              <div>
+                <div style="font-size:13.5px;font-weight:500;">启用 Memory V2 长期记忆</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">支持「记住：...」显式写入与主人私聊总览注入</div>
+              </div>
+              <button type="button" class="switch" id="cfgMemorySwitch" role="switch" aria-checked="false" onclick="toggleSwitch(this)"></button>
+            </div>
+
+            <div class="switch-row">
+              <div>
+                <div style="font-size:13.5px;font-weight:500;">启用 SQLite FTS5 会话归档</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">路由隔离落盘，自动脱敏密钥并支持撤回抹除</div>
+              </div>
+              <button type="button" class="switch" id="cfgArchiveSwitch" role="switch" aria-checked="false" onclick="toggleSwitch(this)"></button>
+            </div>
           </div>
 
           <div>
@@ -669,9 +682,10 @@
 
     async function refreshAll() {
       const st = await api('/api/status');
-      document.getElementById('statusBadge').textContent = `${st.bot_name} · ${st.mode} / ${st.backend}`;
-      document.getElementById('mMode').textContent = `${st.mode} / ${st.backend}`;
-      document.getElementById('mBotName').textContent = `当前角色：${st.bot_name}`;
+      const ver = st.version ? ('v' + st.version) : 'v2.0.0';
+      document.getElementById('statusBadge').textContent = `${st.bot_name} · ${ver} / ${st.backend}`;
+      document.getElementById('mMode').textContent = `${ver} / ${st.backend}`;
+      document.getElementById('mBotName').textContent = `当前角色：${st.bot_name} · 已归档 ${st.archive_messages || 0} 条`;
       document.getElementById('mMemBytes').textContent = `${st.memory_v2.summary_bytes} / ${st.memory_v2.max_bytes} B`;
       const pct = Math.min(100, Math.round((st.memory_v2.summary_bytes / Math.max(1, st.memory_v2.max_bytes)) * 100));
       const bar = document.getElementById('mMemBar');
@@ -688,7 +702,6 @@
 
       const cfg = await api('/api/config');
       const c = cfg.config || {};
-      document.getElementById('cfgMode').value = c.mode || 'basic';
       document.getElementById('cfgBackend').value = c.brain_backend || 'deepseek';
       document.getElementById('cfgOwner').value = c.owner_qq || 0;
       document.getElementById('cfgBot').value = c.bot_qq || 0;
@@ -696,6 +709,8 @@
       document.getElementById('cfgOnebot').value = c.onebot_api || 'http://127.0.0.1:3000';
       document.getElementById('cfgPort').value = c.qq_webhook_port || 8080;
       document.getElementById('cfgPluginsSwitch').setAttribute('aria-checked', String(Boolean(c.enable_plugins)));
+      document.getElementById('cfgMemorySwitch').setAttribute('aria-checked', String(Boolean(c.enable_memory)));
+      document.getElementById('cfgArchiveSwitch').setAttribute('aria-checked', String(Boolean(c.enable_archive)));
       document.getElementById('cfgPersona').value = cfg.persona || '';
       document.getElementById('secretBadges').innerHTML = Object.entries(cfg.secrets_configured || {}).map(
         ([k, ok]) => `<span class="pill ${ok ? '' : 'off'}">${esc(k)}: ${ok ? '已配置' : '未配置'}</span>`
@@ -760,7 +775,6 @@
     async function saveConfig() {
       const payload = {
         config: {
-          mode: document.getElementById('cfgMode').value,
           brain_backend: document.getElementById('cfgBackend').value,
           owner_qq: Number(document.getElementById('cfgOwner').value || 0),
           bot_qq: Number(document.getElementById('cfgBot').value || 0),
@@ -768,6 +782,8 @@
           onebot_api: document.getElementById('cfgOnebot').value.trim(),
           qq_webhook_port: Number(document.getElementById('cfgPort').value || 8080),
           enable_plugins: document.getElementById('cfgPluginsSwitch').getAttribute('aria-checked') === 'true',
+          enable_memory: document.getElementById('cfgMemorySwitch').getAttribute('aria-checked') === 'true',
+          enable_archive: document.getElementById('cfgArchiveSwitch').getAttribute('aria-checked') === 'true',
         },
         persona: document.getElementById('cfgPersona').value,
         secrets: {

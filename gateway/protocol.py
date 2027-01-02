@@ -56,11 +56,9 @@ def parse_onebot_payload(payload: Any, cfg: dict[str, Any]) -> ParsedEvent | Non
 
 
 def is_event_authorized(event: ParsedEvent, cfg: dict[str, Any]) -> bool:
-    """Check whether an OneBot event passes harness/group/private allowlist rules."""
-    if xc.backend(cfg) == "harness" and (event.group_id or event.user_id != int(cfg["owner_qq"])):
+    """Check whether an OneBot event passes group/private allowlist rules."""
+    if event.post_type not in ("message", "notice"):
         return False
-    if event.post_type == "request":
-        return True
     if event.group_id and not xc.group_allowed(cfg, event.group_id):
         return False
     if not event.group_id and not xc.private_allowed(cfg, event.user_id):

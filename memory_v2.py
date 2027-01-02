@@ -791,7 +791,7 @@ def _strip_system_noise(text: str) -> str:
 
 
 def _call_llm_text(prompt: str, max_tokens: int = 1600, title: str = "MemoryV2整合", timeout: float = 60.0) -> str:
-    """Optional LLM consolidation channel via configured local Ollama or Antigravity bridge."""
+    """Optional local LLM consolidation channel via configured local Ollama."""
     try:
         import urllib.request
         ollama_base = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -980,30 +980,9 @@ def record_ad_hoc_note(
                 updated = working_cur.rstrip() + f"\n\n{heading}\n\n{bullet}\n"
             atomic_write_summary(updated, vault_id=vid)
 
+    # Layer-1 Memory V2 is self-contained; external HTTP bridge syncing (if configured)
+    # is handled by the higher-level `shared_memory` adapter to keep the module DAG acyclic.
     l0_ok = False
-    if also_sync_l0 and vid == DEFAULT_VAULT_ID and xc.config().get("enable_memory"):
-        try:
-            import shared_memory as _sm
-            owner_route = _owner_route()
-            if owner_route:
-                op_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"memory_v2:{sec_key}:{clean}"))
-                payload = dict(
-                    op_id=op_id,
-                    kind="preferences" if sec_key == "preferences" else "entities",
-                    title=clean[:40],
-                    summary=clean[:160],
-                    body=clean,
-                    importance=5,
-                    tags=["memory-v2", f"sec:{sec_key}"],
-                    scope=_sm.scope(owner_route),
-                    memory_layer="core" if sec_key in ("profile", "preferences") else "project",
-                    scope_known=True,
-                    source_ref=f"memory_v2:ad_hoc:{date_str}",
-                )
-                res = _sm.bridge.request("/remember", payload, timeout=4.0)
-                l0_ok = bool(res and (res.get("ingested") or res.get("status") in ("ok", "created", "updated", "duplicate")))
-        except Exception:
-            l0_ok = False
 
     append_audit_log(
         "conflict_resolve" if resolved_conflicts else "note",
@@ -1700,6 +1679,7 @@ def main() -> int:
 
     p_ro = sub.add_parser("rollout", parents=[vault_parent])
     p_ro.add_argument("--cid", required=True)
+    p_ro.add_argument("--file", required=True, help="JSONL transcript file (lines with role, sender_name, content)")
     p_ro.add_argument("--no-llm", action="store_true")
 
     p_cap = sub.add_parser("capture", parents=[vault_parent])
@@ -1770,8 +1750,19 @@ def main() -> int:
         print(("[OK] " if ok else "[SKIP] ") + msg)
         return 0 if ok else 1
     if args.cmd == "rollout":
-        import auto_compact as _ac
-        recs = _ac._extract_transcript_records(args.cid, max_lines=400)
+        recs = []
+        src_path = Path(args.file)
+        if src_path.is_file():
+            for ln in src_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                ln = ln.strip()
+                if not ln:
+                    continue
+                try:
+                    obj = json.loads(ln)
+                    if isinstance(obj, dict):
+                        recs.append(obj)
+                except json.JSONDecodeError:
+                    continue
         print(record_rollout_and_consolidate(args.cid, recs, use_llm=not args.no_llm, vault_id=vid))
         return 0
     if args.cmd == "capture":

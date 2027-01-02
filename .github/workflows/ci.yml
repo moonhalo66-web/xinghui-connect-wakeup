@@ -41,9 +41,10 @@ jobs:
       - name: Install runtime dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
 
-      - name: Syntax check core & plugin modules
-        run: |
-          python -m py_compile xinghui_qq_bot.py xinghui_cli.py web_console.py mcp_bridge.py xh_config.py gateway/protocol.py gateway/http_app.py gateway/plugins_hook.py plugin_api.py plugin_manager.py memory_v2.py log_sentinel.py plugins/builtin_ping.py plugins/builtin_mcp.py plugins/examples/webhook_channel_example.py
+      - name: Run AST static coupling & anti-pattern gate (all 25 core modules)
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/static_gate.py
 
       - name: Run offline unit & integration tests
         env:
@@ -54,11 +55,6 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python scripts/regression_check.py
-
-      - name: Run AST static coupling & anti-pattern gate
-        env:
-          PYTHONUTF8: "1"
-        run: python scripts/static_gate.py
 
       - name: Run privacy & secret audit gate
         env:
@@ -78,4 +74,4 @@ jobs:
 
       - name: Verify container imports & health module
         run: |
-          docker run --rm xinghui-connect-wakeup:ci python -c "import xinghui_qq_bot, plugin_api, plugin_manager, memory_v2, log_sentinel; print('container smoke ok')"
+          docker run --rm xinghui-connect-wakeup:ci python -c "import xinghui_qq_bot, xinghui_cli, web_console, chat_archive, memory_v2, gateway_queue, openai_brain_adapter, plugin_api, plugin_manager, mcp_bridge, safety_guard, task_guard; print('container smoke ok')"

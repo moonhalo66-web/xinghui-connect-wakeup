@@ -1,69 +1,35 @@
 # 运行时密钥与本地配置
 .env
+.env.*
+!.env.example
 active_brain.json
+persona.txt
 mcp_servers.json
-self-memory/shadow-plugin/config.json
-self-memory/persona.md
+*.local.json
 
-# 运行时数据、日志、媒体缓存与数据库
+# 运行时数据、日志与数据库
 data/
 logs/
-models/
-music/
-output/
 scratch/
-voice_slices/
 archive/
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
 *.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
 *.log
+*.lock
+*.tmp
+*.zip
 
-# self-memory 运行时目录
-self-memory/runtime/
-self-memory/backups/
-self-memory/export/
-self-memory/source/
-self-memory/hidden/
-self-memory/avatars/
-
-# Python / Node 缓存
+# Python 缓存与虚拟环境
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-node_modules/
+.pytest_cache/
 .DS_Store
 Thumbs.db
-
-# Local overrides, profiles and memory queues
-.env.*
-!.env.example
-persona.txt
-dsh_brain_prompt.md
-self-memory/personas/
-self-memory/shadow/
-self-memory/.env
-self-memory/*.jsonl
-*.sqlite3
-*.sqlite-wal
-*.sqlite-shm
-*.db-journal
-*.zip
-*.lock
-*.tmp
-*.local.json
-.pytest_cache/
-
-/tts/
-/avatar.jpg
-/avatar.png
-*.wav
-*.pt
-*.safetensors
-*.onnx
-*.gguf
-*.pth
-*.ckpt
-*.bin

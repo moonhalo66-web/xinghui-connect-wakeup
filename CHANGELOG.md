@@ -6,32 +6,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.0.0] - 2027-01-02
+
+### Changed (Architecture Convergence)
+- **Focused Public Gateway Core**: Pruned 85 bundled personal-companion, media, and external-runtime files (embedded Node `self-memory`, `house_web`, desktop voice/TTS, Qzone/Douyin/Bilibili browser automations, weather/reminder/care daemons, and custom IDE/harness bridges) so the repository is a lean, auditable, standalone AI gateway.
+- **Strict 25-Module Acyclic DAG**: Moved provider configuration validation (`PROVIDERS`, `provider_settings`) into `xh_config.py` and decoupled `memory_v2.py` from `shared_memory.py`. Expanded `scripts/static_gate.py` to check **all 25 core Python modules** with **0 circular dependencies** and **0 anti-patterns**.
+- **Native Two-Layer Memory Architecture**:
+  - **Layer 1 (`memory_v2.py`)**: Self-contained pinned summary (`<=8.5 KB`), bilingual 2-gram rollout search, conflict detection, anti-resurrection tombstones, secret redaction, snapshots/rollback, audit log, and physically isolated multi-vaults — directly powers owner `记住：...` commands and private system prompt injection with zero Node.js dependency.
+  - **Layer 2 (`chat_archive.py`)**: Slimmed to ~325 lines of clean, opt-in SQLite WAL + FTS5 trigram conversation archiving with context-window expansion and live recall revocation (`[已撤回]`), exposed via `xinghui archive`.
+- **Lean Runtime Footprint**: Slimmed `xinghui_qq_bot.py` (~150 lines) and reduced runtime dependencies from 9 packages to **4 core packages** (`aiohttp`, `requests`, `python-dotenv`, `filelock`).
+- **Unified Web Console & CLI**: Removed the legacy `basic`/`full` mode split and duplicate dashboard service (`xinghui-house`); consolidated controls (`enable_plugins`, `enable_memory`, `enable_archive`) into `web_console.py` and `xinghui_cli.py` (`v2.0.0`).
+- **Honest Documentation**: Removed the synthetic `24/24` self-authored benchmark table from READMEs and tightened all config templates (`config.example.json`, `.env.example`), Docker Compose, and CI workflows to match the v2.0 architecture.
+
 ## [1.3.0] - 2027-01-02
 
 ### Added
-- **Memory V2 Two-Tier Hybrid Recall (`memory_v2.hybrid_recall`)**: Upgraded bilingual 2-gram search with strict tombstone filtering across summary, rollouts, and cold archives, plus reproducible 24-task offline benchmark (`scripts/benchmark_memory_v2.py`) reaching 24/24 (100.0%) with 97.7%–98.0% context compression.
-- **MCP Automatic Function-Calling Loop**: Added `mcp_bridge.run_openai_tool_loop` and opt-in `XINGHUI_ENABLE_MCP_TOOLS=1` integration in `openai_brain_adapter.py` for autonomous tool execution.
+- **Memory V2 Two-Tier Hybrid Recall (`memory_v2.hybrid_recall`)**: Bilingual 2-gram search with tombstone filtering across summary, rollouts, and cold archives.
+- **MCP Automatic Function-Calling Loop**: Added `mcp_bridge.run_openai_tool_loop` and opt-in `XINGHUI_ENABLE_MCP_TOOLS=1` integration in `openai_brain_adapter.py`.
 - **International Open-Source Polish**: Added English documentation (`README.en.md`), security policy (`SECURITY.md`), and GitHub Issue / PR templates.
 
 ## [1.2.0] - 2027-01-02
 
 ### Added
-- **Zero-Config Web & Memory V2 Visual Console (`web_console.py`, `console_web/index.html`)**: Browser-based setup wizard with write-only secret handling (`.env`), live Memory V2 summary byte budget bar, search, ad-hoc note, correction, and anti-resurrection tombstone management, plus optional `XINGHUI_CONSOLE_TOKEN` auth and `xinghui console` / Docker `--profile console` support.
-- **MCP (Model Context Protocol) Tool Bridge (`mcp_bridge.py`, `plugins/builtin_mcp.py`)**: Standard MCP JSON-RPC 2.0 client (HTTP & stdio), tool discovery (`/mcp`), owner-only `/tool` execution, OpenAI tool schema export, `mcp_servers.example.json`, and `docs/mcp.md`.
-- **Test Coverage**: Added `tests/test_console_and_mcp.py` covering Web Console APIs, secret write-only guarantees, Memory V2 visual mutations, optional token auth, and MCP JSON-RPC discovery/execution/guards.
+- **Zero-Config Web & Memory V2 Visual Console (`web_console.py`, `console_web/index.html`)**: Browser-based setup wizard with write-only `.env` secret handling, Memory V2 live budget bar, search, note/correction/tombstone management, and optional `XINGHUI_CONSOLE_TOKEN` auth.
+- **MCP (Model Context Protocol) Tool Bridge (`mcp_bridge.py`, `plugins/builtin_mcp.py`)**: Standard MCP JSON-RPC 2.0 client (HTTP & stdio), `/mcp` discovery, owner-only `/tool` execution, and OpenAI tool schema export.
 
 ## [1.1.0] - 2027-01-02
 
 ### Added
-- **Modular Gateway Package (`gateway/`)**: Extracted OneBot v11 signature/authorization (`gateway/protocol.py`), HTTP app & health builder (`gateway/http_app.py`), and plugin dispatch bridge (`gateway/plugins_hook.py`) out of `xinghui_qq_bot.py` with full backwards compatibility.
-- **Unified CLI (`xinghui_cli.py`)**: Added `xinghui` console entry point (`version`, `configure`, `check`, `doctor`, `run`, `plugins`, `memory`, `audit`) and unit tests (`tests/test_cli.py`).
-- **Architecture Docs**: Added Mermaid data-flow diagram and unified CLI quick reference to `README.md`.
+- **Modular Gateway Package (`gateway/`)**: Extracted OneBot v11 protocol validation (`gateway/protocol.py`), HTTP app factory (`gateway/http_app.py`), and plugin dispatch hook (`gateway/plugins_hook.py`).
+- **Unified CLI (`xinghui_cli.py`)**: Added `xinghui` console entry point (`version`, `configure`, `check`, `doctor`, `run`, `plugins`, `memory`, `audit`).
 
 ## [1.0.0] - 2027-01-02
 
 ### Added
-- **Docker One-Click Stack**: Added `Dockerfile`, `docker-compose.yml` (with optional `napcat` and `house` profiles), `.dockerignore`, configurable `XINGHUI_BIND_HOST`, and `GET /health` endpoint for container healthchecks.
-- **Plugin Architecture (Plugin API v1.0)**: Added `plugin_api.py`, `plugin_manager.py`, drop-in `plugins/` discovery, fault-isolated command/message/channel hooks, built-in `builtin_ping` (`/ping`, `/plugins`) plugin, `WebhookChannelExample` adapter, plugin documentation (`docs/plugins.md`), and unit tests (`tests/test_plugins.py`).
-- **CI/CD & Release Cadence**: Added GitHub Actions workflows for cross-platform testing, regression checks, privacy audit gating, Docker smoke builds (`.github/workflows/ci.yml`), and automated semantic-version GitHub Releases + GHCR image publishing (`.github/workflows/release.yml`).
-- **Project Metadata & Docs**: Added `pyproject.toml`, `CONTRIBUTING.md`, and updated `README.md` with Docker, plugin, and release guides.
-- **Memory V2 & Log Sentinel**: Portable `memory_v2.py` summary/tombstone memory engine and `log_sentinel.py` 0-token log monitor.
+- **Docker One-Click Stack**: Added `Dockerfile`, `docker-compose.yml`, `.dockerignore`, configurable `XINGHUI_BIND_HOST`, and `GET /health` endpoint.
+- **Plugin Architecture (Plugin API v1.0)**: Added `plugin_api.py`, `plugin_manager.py`, drop-in `plugins/` discovery, fault-isolated hooks, `builtin_ping`, and `WebhookChannelExample`.
+- **CI/CD & Release Cadence**: Added GitHub Actions workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`) and `pyproject.toml`.

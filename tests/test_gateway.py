@@ -74,9 +74,10 @@ class TestLiveGateway(unittest.TestCase):
         self.addCleanup(self.client.close)
         self.url = f"http://127.0.0.1:{self.port}/"
 
-    def start(self, mode="basic"):
-        self.cfg["mode"] = mode
-        (self.home / "active_brain.json").write_text(json.dumps(self.cfg), encoding="utf-8")
+    def start(self, **cfg_overrides):
+        cfg = dict(self.cfg)
+        cfg.update(cfg_overrides)
+        (self.home / "active_brain.json").write_text(json.dumps(cfg), encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith(
             ("ONEBOT_", "BRAIN_", "XINGHUI_", "OLLAMA_", "SELF_MEMORY_", "PYTHONPATH"))}
         env.update(XINGHUI_BASE_DIR=str(self.home), PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
@@ -190,17 +191,32 @@ class TestLiveGateway(unittest.TestCase):
         self.receive(self.http.sent)
         self.assertTrue(self.http.sent.empty())
 
-    def test_full_mode(self):
-        self.start("full")
-        self.post(30, "我决定优先学习绘画")
+    def test_archive_redaction_and_recall_revocation(self):
+        self.start(enable_archive=True)
+        secret_key = "sk-" + "live1234567890abcdef1234"
+        self.post(30, f"我决定采用互补滤波器，临时凭证 {secret_key}")
         self.receive(self.http.calls, 15)
         self.assertEqual(self.receive(self.http.sent)[0]["user_id"], OWNER)
-        result = subprocess.run([sys.executable, str(ROOT / "diary_writer.py"), "consolidate"],
-            cwd=self.home, env=self.env, capture_output=True, encoding="utf-8", timeout=20)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        summary = json.loads(result.stdout)
-        self.assertEqual(summary["local_distill"]["owner_extracted"], 1)
-        self.assertIn("优先学习绘画", summary["decisions"][0])
+
+        db_path = self.home / "data/chat_archive.db"
+        for _ in range(40):
+            if db_path.exists():
+                with closing(sqlite3.connect(db_path)) as db:
+                    rows = db.execute("SELECT msg_id, role, content FROM messages ORDER BY id").fetchall()
+                if any(r[0] == "30" for r in rows):
+                    break
+            time.sleep(0.1)
+        self.assertTrue(any(r[0] == "30" and "互补滤波器" in r[2] and secret_key not in r[2] for r in rows))
+
+        # Recall notice overwrites archived message content with [已撤回]
+        self.post(30, post_type="notice", notice_type="friend_recall")
+        for _ in range(40):
+            with closing(sqlite3.connect(db_path)) as db:
+                row = db.execute("SELECT content FROM messages WHERE msg_id='30'").fetchone()
+            if row == ("[已撤回]",):
+                break
+            time.sleep(0.1)
+        self.assertEqual(row, ("[已撤回]",))
 
 
 if __name__ == "__main__":

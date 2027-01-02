@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes and privacy audit updates are maintained on the latest `main` branch and semantic-version releases (`v1.x`).
+Security fixes and privacy audit updates are maintained on the latest `main` branch and semantic-version releases (`v2.x`).
 
 ## Security & Privacy Architecture
 
