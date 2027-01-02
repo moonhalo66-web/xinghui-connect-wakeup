@@ -59,28 +59,32 @@
   - `async def run_openai_tool_loop(call_llm, messages, registry, *, max_rounds)`
 
 ## `memory_v2.py`
-  - `def append_audit_log(action, detail, *, section, source, before_snapshot, after_snapshot, extra)`
-  - `def get_audit_log(limit, action)`
-  - `def create_snapshot(reason)`
-  - `def list_snapshots(limit)`
-  - `def rollback_snapshot(snapshot_id, source)`
-  - `def detect_conflicts(new_text, section, summary_text)`
-  - `def scan_summary_conflicts(summary_text)`
-  - `def load_tombstones()`
+  - `def redact_secrets(text)`
+  - `def normalize_vault_id(vault_id)`
+  - `def list_vaults()`
+  - `def append_audit_log(action, detail, *, section, source, before_snapshot, after_snapshot, extra, vault_id)`
+  - `def get_audit_log(limit, action, *, vault_id)`
+  - `def create_snapshot(reason, *, vault_id)`
+  - `def list_snapshots(limit, *, vault_id)`
+  - `def rollback_snapshot(snapshot_id, source, *, vault_id)`
+  - `def detect_conflicts(new_text, section, summary_text, *, vault_id)`
+  - `def scan_summary_conflicts(summary_text, *, vault_id)`
+  - `def load_tombstones(vault_id)`
   - `def utf8_len(text)`
-  - `def atomic_write_summary(content)`
-  - `def load_summary_text()`
-  - `def load_summary_for_prompt(max_bytes)`
-  - `def save_rollout_summary(cid, records, use_llm)`
-  - `def record_ad_hoc_note(text, section, also_sync_l0, auto_resolve_conflicts, source)`
-  - `def consolidate_memory_summary(use_llm)`
-  - `def record_rollout_and_consolidate(cid, records, use_llm)`
-  - `def forget_memory(claim, reason, archive_l0)`
-  - `def correct_memory(old_claim, new_claim, section)`
-  - `def maybe_capture_recent_owner_chat(min_new_msgs, idle_sec, force)`
-  - `def backfill_recent_rollouts(days)`
-  - `def search_rollouts(query, limit)`
-  - `def hybrid_recall(query, *, archive_messages, limit, max_summary_bytes)`
+  - `def atomic_write_summary(content, *, vault_id)`
+  - `def load_summary_text(vault_id)`
+  - `def load_summary_for_prompt(max_bytes, *, vault_id)`
+  - `def save_rollout_summary(cid, records, use_llm, *, vault_id)`
+  - `def record_ad_hoc_note(text, section, also_sync_l0, auto_resolve_conflicts, source, *, vault_id)`
+  - `def consolidate_memory_summary(use_llm, *, vault_id)`
+  - `def record_rollout_and_consolidate(cid, records, use_llm, *, vault_id)`
+  - `def forget_memory(claim, reason, archive_l0, *, vault_id)`
+  - `def correct_memory(old_claim, new_claim, section, *, vault_id)`
+  - `def revoke_message_by_id(msg_id, route_key, *, vault_id, source, archive_db_path)`
+  - `def maybe_capture_recent_owner_chat(min_new_msgs, idle_sec, force, *, vault_id)`
+  - `def backfill_recent_rollouts(days, *, vault_id, route_key)`
+  - `def search_rollouts(query, limit, *, vault_id)`
+  - `def hybrid_recall(query, *, archive_messages, limit, max_summary_bytes, vault_id)`
   - `def main()`
 
 ## `openai_brain_adapter.py`
