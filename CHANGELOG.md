@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Fail-Closed Non-Loopback Console Auth (`web_console.py`)**: Refuse binding to any non-loopback host (`0.0.0.0`, `::`, LAN IP) unless `XINGHUI_CONSOLE_TOKEN` is configured; switched token verification to constant-time `hmac.compare_digest` and restricted `docker-compose.yml` console port publish to `127.0.0.1`.
 - **Automated Release Notes Pipeline (`.github/workflows/release.yml`)**: Automatically extract the matching version section from `CHANGELOG.md` (with GHCR pull & `SHA256SUMS.txt` verification snippet) into GitHub Releases instead of publishing empty auto-generated changelog stubs.
 - **Clean-Room Cloud Install & Live Container E2E (`.github/workflows/ci.yml`)**: Added a clean-room archive install + live cross-process HTTP OneBot v11 E2E job and live Docker container health/auth verification in CI.
+- **Built-in Plugin Fallback under External `XINGHUI_BASE_DIR` (`plugin_manager.py`)**: Fall back to `xc.CODE / "plugins"` when `xc.ROOT / "plugins"` does not exist, fixing `install.py` clean-room bootstrap failure in `test_cli_plugins_json` and external data-directory deployments.
 
 ## [2.0.0] - 2027-01-02
 

@@ -78,9 +78,14 @@ class PluginManager:
 
     def __init__(self, plugins_dir: Path | None = None) -> None:
         env_dir = os.getenv("XINGHUI_PLUGINS_DIR", "").strip()
-        self.plugins_dir = Path(plugins_dir) if plugins_dir is not None else (
-            Path(env_dir) if env_dir else (xc.ROOT / "plugins")
-        )
+        if plugins_dir is not None:
+            self.plugins_dir = Path(plugins_dir)
+        elif env_dir:
+            self.plugins_dir = Path(env_dir)
+        elif (xc.ROOT / "plugins").is_dir():
+            self.plugins_dir = xc.ROOT / "plugins"
+        else:
+            self.plugins_dir = xc.CODE / "plugins"
         self._plugins: list[BasePlugin] = []
         self._loaded: bool = False
         self._ctx: PluginContext | None = None

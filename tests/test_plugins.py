@@ -223,6 +223,18 @@ class PluginSystemTests(unittest.IsolatedAsyncioTestCase):
             else:
                 os.environ["XINGHUI_ENABLE_PLUGINS"] = old
 
+    def test_default_plugins_dir_falls_back_to_code_dir(self):
+        from unittest.mock import patch
+        import xh_config as xc
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            with patch.object(xc, "ROOT", Path(tmp)), patch.dict(os.environ, {"XINGHUI_PLUGINS_DIR": ""}):
+                pm = PluginManager()
+                self.assertEqual(pm.plugins_dir, xc.CODE / "plugins")
+                names = {item["name"] for item in pm.inspect_directory()}
+                self.assertIn("builtin_ping", names)
+                self.assertIn("builtin_mcp", names)
+
 
 if __name__ == "__main__":
     unittest.main()
